@@ -9,8 +9,9 @@ import { config, isProd } from './config/index.js';
 import { AppError } from './lib/errors.js';
 import { registerModules } from './modules/index.js';
 import { registerPlugins } from './plugins/index.js';
+import type { PluginOptions } from './plugins/index.js';
 
-export async function buildApp() {
+export async function buildApp(opts: PluginOptions = {}) {
   const app = Fastify({
     logger: {
       level: config.LOG_LEVEL,
@@ -47,13 +48,17 @@ export async function buildApp() {
   });
   await app.register(swaggerUi, { routePrefix: '/docs' });
 
-  await registerPlugins(app);
-  await registerModules(app);
-
+  // Error handlers go first: plugins registered below inherit them.
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof AppError) {
       return reply.code(err.statusCode).send({
         error: { code: err.code, message: err.message, details: err.details, requestId: req.id },
+      });
+    }
+    const validation = (err as { validation?: unknown }).validation;
+    if (validation) {
+      return reply.code(400).send({
+        error: { code: 'VALIDATION', message: 'Some fields are invalid', details: validation, requestId: req.id },
       });
     }
     const status = (err as { statusCode?: number }).statusCode ?? 500;
@@ -70,6 +75,9 @@ export async function buildApp() {
   app.setNotFoundHandler((req, reply) =>
     reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Route not found', requestId: req.id } }),
   );
+
+  await registerPlugins(app, opts);
+  await registerModules(app);
 
   return app;
 }

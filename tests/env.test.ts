@@ -8,6 +8,18 @@ const core = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
 };
 
+import { normalizePrivateKey } from '../src/providers/fcm/index.js';
+
+describe('firebase env', () => {
+  it('requires project id, client email and private key in prod', () => {
+    expect(() => parseEnv({ APP_ENV: 'prod', ...core } as never)).toThrow(/FIREBASE_CLIENT_EMAIL/);
+    expect(() => parseEnv({ APP_ENV: 'prod', ...core } as never)).toThrow(/FIREBASE_PRIVATE_KEY/);
+  });
+  it('restores newlines in the private key', () => {
+    expect(normalizePrivateKey('"-----BEGIN KEY-----\\nabc\\n-----END KEY-----\\n"')).toBe('-----BEGIN KEY-----\nabc\n-----END KEY-----\n');
+  });
+});
+
 describe('env', () => {
   it('defaults APP_ENV to local and only prod when asked', () => {
     expect(resolveAppEnv(undefined)).toBe('local');

@@ -23,7 +23,7 @@ Register a new module in `src/modules/index.ts`. Reference module: `health`.
 - **Errors.** Throw `AppError` helpers from `src/lib/errors.ts`. The global handler returns
   `{ error: { code, message, requestId } }`.
 - **Auth.** `src/plugins/auth.ts` fills `request.auth` (Stage 1). Guard routes with
-  `preHandler: app.requireRole('seller')`.
+  `preValidation: app.requireRole('seller')` (preValidation, so guests get 401 before body validation).
 - **Webhooks.** Opt in to the raw body per route with `config: { rawBody: true }`, verify the signature
   on the raw bytes, then store the event before processing.
 - **Config.** Import `config` from `src/config`. Never read `process.env` elsewhere.

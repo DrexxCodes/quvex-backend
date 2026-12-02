@@ -28,3 +28,10 @@ export async function closeDb() {
   await pool?.end();
   pool = undefined;
 }
+
+/** Verifies a Supabase access token and returns the user id, or null when it is invalid or expired. */
+export async function verifyAccessToken(token: string): Promise<{ id: string } | null> {
+  const { data, error } = await supabaseAdmin().auth.getUser(token);
+  if (error || !data.user) return null;
+  return { id: data.user.id };
+}

@@ -47,7 +47,8 @@ const schema = z
     AWS_SES_REGION: optionalString,
 
     FIREBASE_PROJECT_ID: optionalString,
-    FIREBASE_SERVICE_ACCOUNT_BASE64: optionalString,
+    FIREBASE_CLIENT_EMAIL: optionalString,
+    FIREBASE_PRIVATE_KEY: optionalString,
   })
   .superRefine((env, ctx) => {
     // Core wiring is required everywhere except in tests that opt out.
@@ -69,7 +70,8 @@ const schema = z
         'AWS_SES_SECRET_ACCESS_KEY',
         'AWS_SES_REGION',
         'FIREBASE_PROJECT_ID',
-        'FIREBASE_SERVICE_ACCOUNT_BASE64',
+        'FIREBASE_CLIENT_EMAIL',
+        'FIREBASE_PRIVATE_KEY',
       ] as const;
       for (const key of prodOnly) {
         if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required when APP_ENV=prod` });
