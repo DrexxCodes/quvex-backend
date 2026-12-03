@@ -29,6 +29,11 @@ Register a new module in `src/modules/index.ts`. Reference module: `health`.
 - **Config.** Import `config` from `src/config`. Never read `process.env` elsewhere.
 - **Secrets.** Paystack keys live encrypted in `platform_secrets`, decrypted in the backend only.
 
+## Pagination and counts
+
+- List endpoints use **keyset cursors** (`{ items, nextCursor }`), never offsets. Cursors are opaque, validated, and bound to one sort (`modules/catalog/cursor.ts`).
+- Counters that the UI reads often (`categories.product_count`) are **stored fields maintained by triggers**, with a SQL repair function. Do not count at read time.
+
 ## SQL
 
 - Files in `sql/` are named `NNN_snake_case.sql`, sequential, idempotent (`if not exists`, `create or replace`).

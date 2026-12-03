@@ -8,7 +8,7 @@ Database and auth are Supabase.
 ```bash
 pnpm install
 cp .env.example .env.local        # fill in Supabase + DATABASE_URL
-pnpm db:deploy -- --env=local     # apply sql/ files
+pnpm db:deploy --env=local        # apply sql/ files
 pnpm dev:local                    # http://localhost:4000  (docs at /docs)
 ```
 
@@ -19,8 +19,8 @@ pnpm dev:local                    # http://localhost:4000  (docs at /docs)
 | `dev:local` / `dev:prod` | watch mode, loading `.env.local` / `.env.prod` |
 | `build:local` / `build:prod` | compile to `dist/` with that env's file selected |
 | `start:local` / `start:prod` | run the compiled server |
-| `db:deploy -- --env=local\|prod` | apply ordered SQL files, tracked in `schema_migrations` |
-| `db:deploy -- --env=prod --dry-run` | list pending files, change nothing |
+| `db:deploy --env=local\|prod` | apply ordered SQL files, tracked in `schema_migrations` |
+| `db:deploy --env=prod --dry-run` | list pending files, change nothing |
 | `openapi` | write `docs/openapi.json` from route schemas |
 | `typecheck`, `lint`, `test` | CI checks |
 

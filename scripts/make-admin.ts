@@ -1,11 +1,12 @@
 /**
  * Promote (or demote) an existing account to admin. Admins cannot be created from the app on purpose.
- *   pnpm make-admin -- --env=local --email=you@example.com
- *   pnpm make-admin -- --env=prod  --email=you@example.com --role=user   (demote)
+ *   pnpm make-admin --env=local --email=you@example.com
+ *   pnpm make-admin --env=prod  --email=you@example.com --role=user   (demote)
  * The person must have signed up first so a profile exists.
  */
 import pg from 'pg';
 import { loadEnvFile } from '../src/config/env.js';
+import { pgSsl } from '../src/lib/pg-config.js';
 
 const flags = new Map<string, string>();
 for (const a of process.argv.slice(2)) {
@@ -28,7 +29,7 @@ if (!process.env.DATABASE_URL) {
   process.exit(1);
 }
 
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: env === 'prod' ? { rejectUnauthorized: false } : undefined });
+const client = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl: pgSsl(process.env.DATABASE_URL ?? '') });
 await client.connect();
 try {
   const { rows } = await client.query<{ id: string; role: string }>(

@@ -1,10 +1,11 @@
 /**
  * db:deploy: applies ordered SQL files from /sql, tracking them in public.schema_migrations.
  *
- *   pnpm db:deploy -- --env=local
- *   pnpm db:deploy -- --env=prod --dry-run
- *   pnpm db:deploy -- --env=prod                 (asks you to type "deploy prod")
- *   pnpm db:deploy -- --env=prod --confirm=prod  (non-interactive CI confirmation)
+ *   pnpm db:deploy --env=local
+ *   pnpm db:deploy --env=prod --dry-run
+ *   pnpm db:deploy --env=prod                 (asks you to type "deploy prod")
+ *   pnpm db:deploy --env=prod --confirm=prod  (non-interactive CI confirmation)
+ *   (pnpm passes flags straight through, no extra `--` needed. A leading `--` is also accepted.)
  *
  * Each file runs in its own transaction. Applied files are skipped. A changed checksum on an
  * applied file fails the run (add a new numbered file instead) unless --ignore-drift is passed.
@@ -16,6 +17,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { loadEnvFile } from '../src/config/env.js';
+import { explainPgError, pgSsl } from '../src/lib/pg-config.js';
 import type { AppEnv } from '../src/config/env.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -67,9 +69,13 @@ async function main() {
 
   const client = new pg.Client({
     connectionString: url,
-    ssl: args.env === 'prod' ? { rejectUnauthorized: false } : undefined,
+    ssl: pgSsl(url),
   });
-  await client.connect();
+  try {
+    await client.connect();
+  } catch (err) {
+    throw new Error(explainPgError(err, url));
+  }
 
   try {
     await client.query(`

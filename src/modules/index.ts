@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import authRoutes from './auth/routes.js';
+import catalogRoutes from './catalog/routes.js';
 import healthRoutes from './health/routes.js';
 
 /**
@@ -9,4 +10,5 @@ import healthRoutes from './health/routes.js';
 export async function registerModules(app: FastifyInstance) {
   await app.register(healthRoutes);
   await app.register(authRoutes);
+  await app.register(catalogRoutes);
 }

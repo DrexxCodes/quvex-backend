@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import pg from 'pg';
 import { config } from '../../config/index.js';
+import { pgSsl } from '../../lib/pg-config.js';
 
 let admin: SupabaseClient | undefined;
 let pool: pg.Pool | undefined;
@@ -19,7 +20,7 @@ export function db(): pg.Pool {
   pool ??= new pg.Pool({
     connectionString: config.DATABASE_URL,
     max: 10,
-    ssl: config.APP_ENV === 'prod' ? { rejectUnauthorized: false } : undefined,
+    ssl: pgSsl(config.DATABASE_URL!),
   });
   return pool;
 }

@@ -20,6 +20,7 @@
     "db:deploy": "tsx scripts/db-deploy.ts",
     "openapi": "tsx scripts/generate-openapi.ts",
     "make-admin": "tsx scripts/make-admin.ts",
+    "seed:catalogue": "tsx scripts/seed-catalogue.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run"
