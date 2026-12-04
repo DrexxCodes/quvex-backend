@@ -79,6 +79,8 @@ export interface SellerProduct {
   lowStock: boolean;
   fulfilmentNote: string | null;
   rejectionReason: string | null;
+  /** True once a publishing fee has been paid for this listing (see 018_product_review.sql). */
+  uploadPaid: boolean;
   coverUrl: string | null;
   media: MediaItem[];
   variationGroups: VariationGroup[];

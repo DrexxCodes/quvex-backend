@@ -1,9 +1,12 @@
 import { config } from '../../config/index.js';
+import { formatKobo } from '../../lib/money.js';
 import { AppError, badRequest, conflict, forbidden, notFound, unprocessable } from '../../lib/errors.js';
 import { removeProductMedia } from '../../providers/supabase/storage.js';
 import { decodeCursor, encodeCursor } from './cursor.js';
 import { isOwnMediaUrl, objectPathFromUrl } from './media-guard.js';
 import { publishIssues, UNTITLED } from './readiness.js';
+import { settingsService } from '../settings/service.js';
+import { needsUploadPayment, publishTarget } from './publish-rules.js';
 import { productsRepository as repo } from './repository.js';
 import type { WriteResult } from './repository.js';
 import { LIVE_STATUSES } from './types.js';
@@ -142,18 +145,28 @@ export const productsService = {
     const rule = TRANSITIONS[action];
     if (!rule.from.includes(product.status)) throw conflict(`You cannot ${action.replace('_', ' ')} a product that is ${product.status.replace('_', ' ')}`);
 
+    let to: ProductStatus = rule.to;
     if (action === 'publish') {
-      const gate = await repo.getBusinessGate(ctx.businessId);
-      if (!gate || gate.status === 'banned') throw forbidden('This business has been banned');
-      if (gate.status === 'pending') throw new AppError(403, 'PUBLISH_BLOCKED', 'Your store is awaiting approval. You can save drafts now and publish once an admin approves you.');
-      if (gate.blockPublishing) throw new AppError(403, 'PUBLISH_BLOCKED', 'Publishing is turned off for your store while it is suspended.');
-      if (product.publishIssues.length) throw unprocessable('PUBLISH_INCOMPLETE', `Finish these first: ${issueSummary(product.publishIssues)}`, product.publishIssues);
+      await this.assertPublishable(ctx, product);
+      // Read fresh on every publish: an admin toggle applies to the very next click.
+      const settings = await settingsService.getAll();
+      if (needsUploadPayment(settings.uploadPaymentEnabled, product)) {
+        throw new AppError(402, 'PAYMENT_REQUIRED', `Publishing costs ${formatKobo(settings.uploadPaymentAmountKobo)}. Pay it to continue.`, { amountKobo: settings.uploadPaymentAmountKobo });
+      }
+      to = publishTarget(product, settings.approvalRequiredProducts);
     }
 
-    // Stage 4 routes this through the approval toggle (pending_review) and the upload payment.
-    const to: ProductStatus = action === 'publish' && product.trackQuantity && product.stockQuantity === 0 ? 'sold_out' : rule.to;
     if (!(await repo.setStatus(ctx.businessId, id, product.status, to))) throw conflict('This product changed while you were working. Reload and try again.');
     return this.get(ctx, id);
+  },
+
+  /** Store status and completeness checks every publish (and every upload payment) must pass. */
+  async assertPublishable(ctx: SellerContext, product: SellerProduct): Promise<void> {
+    const gate = await repo.getBusinessGate(ctx.businessId);
+    if (!gate || gate.status === 'banned') throw forbidden('This business has been banned');
+    if (gate.status === 'pending') throw new AppError(403, 'PUBLISH_BLOCKED', 'Your store is awaiting approval. You can save drafts now and publish once an admin approves you.');
+    if (gate.blockPublishing) throw new AppError(403, 'PUBLISH_BLOCKED', 'Publishing is turned off for your store while it is suspended.');
+    if (product.publishIssues.length) throw unprocessable('PUBLISH_INCOMPLETE', `Finish these first: ${issueSummary(product.publishIssues)}`, product.publishIssues);
   },
 
   async remove(ctx: SellerContext, id: string, log?: Logger): Promise<void> {

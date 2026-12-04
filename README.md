@@ -25,7 +25,7 @@ pnpm dev:local                    # http://localhost:4000  (docs at /docs)
 | `typecheck`, `lint`, `test` | CI checks |
 
 `APP_ENV` (`local` or `prod`) selects the env file. Real process env vars always override file values.
-Paystack keys are not env vars, admins enter them in the dashboard.
+Paystack keys are not env vars: admins enter them at `/admin/settings`, and they are stored AES-256-GCM encrypted. That needs `SECRET_ENCRYPTION_KEY` (32+ characters) in the env; without it the key endpoints answer 503.
 
 ## Layout
 

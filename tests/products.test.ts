@@ -29,10 +29,12 @@ const repo = vi.hoisted(() => ({
   list: vi.fn(),
   counts: vi.fn(),
 }));
+const settingRows = vi.hoisted(() => ({ rows: [] as Array<{ key: string; value: unknown }> }));
 const storage = vi.hoisted(() => ({ removeProductMedia: vi.fn() }));
 
 vi.mock('../src/modules/products/repository.js', () => ({ productsRepository: repo }));
 vi.mock('../src/providers/supabase/storage.js', () => storage);
+vi.mock('../src/modules/settings/repository.js', () => ({ settingsRepository: { getAll: async () => settingRows.rows } }));
 vi.mock('../src/modules/auth/repository.js', () => ({ authRepository: { loadContext: async () => null, usernameTaken: async () => false } }));
 
 function product(over: Partial<SellerProduct> = {}): SellerProduct {
@@ -57,6 +59,7 @@ function product(over: Partial<SellerProduct> = {}): SellerProduct {
     lowStock: false,
     fulfilmentNote: null,
     rejectionReason: null,
+    uploadPaid: false,
     coverUrl: own('a.webp'),
     media: [{ id: CAT, kind: 'image', url: own('a.webp'), sortOrder: 0 }],
     variationGroups: [],
@@ -81,6 +84,7 @@ describe('seller products http', () => {
   });
   beforeEach(() => {
     vi.resetAllMocks();
+    settingRows.rows = [];
     repo.categoryUsable.mockResolvedValue(true);
     repo.getBusinessGate.mockResolvedValue({ status: 'active', blockPublishing: false });
     repo.unreferencedUrls.mockImplementation(async (urls: string[]) => urls);
@@ -317,6 +321,80 @@ describe('seller products http', () => {
       repo.get.mockResolvedValue(product({ status: from }));
       expect((await act(action)).statusCode).toBe(409);
       expect(repo.setStatus).not.toHaveBeenCalled();
+    });
+
+    describe('admin rules (Stage 4)', () => {
+      const set = (key: string, value: unknown) => settingRows.rows.push({ key, value });
+
+      it('sends a publish to review when the approval toggle is on, from draft and from rejected', async () => {
+        set('approval_required_products', true);
+        repo.setStatus.mockResolvedValue(true);
+        for (const from of ['draft', 'rejected'] as ProductStatus[]) {
+          repo.get.mockResolvedValue(product({ status: from }));
+          expect((await act('publish')).statusCode).toBe(200);
+          expect(repo.setStatus).toHaveBeenLastCalledWith('b1', ID, from, 'pending_review');
+        }
+      });
+
+      it('resuming a paused product skips review and the fee', async () => {
+        set('approval_required_products', true);
+        set('upload_payment_enabled', true);
+        repo.get.mockResolvedValue(product({ status: 'paused' }));
+        repo.setStatus.mockResolvedValue(true);
+        expect((await act('publish')).statusCode).toBe(200);
+        expect(repo.setStatus).toHaveBeenCalledWith('b1', ID, 'paused', 'active');
+      });
+
+      it('the toggle applies to the very next publish, on and off', async () => {
+        repo.get.mockResolvedValue(product({ status: 'draft' }));
+        repo.setStatus.mockResolvedValue(true);
+        await act('publish');
+        expect(repo.setStatus).toHaveBeenLastCalledWith('b1', ID, 'draft', 'active');
+        set('approval_required_products', true);
+        await act('publish');
+        expect(repo.setStatus).toHaveBeenLastCalledWith('b1', ID, 'draft', 'pending_review');
+        settingRows.rows = [];
+        await act('publish');
+        expect(repo.setStatus).toHaveBeenLastCalledWith('b1', ID, 'draft', 'active');
+      });
+
+      it('asks for the publishing fee (402) when it is on and not paid, and publishes once paid', async () => {
+        set('upload_payment_enabled', true);
+        set('upload_payment_amount_kobo', 75_000);
+        repo.get.mockResolvedValue(product({ status: 'draft' }));
+        const res = await act('publish');
+        expect(res.statusCode).toBe(402);
+        expect(res.json().error).toMatchObject({ code: 'PAYMENT_REQUIRED', details: { amountKobo: 75_000 }, message: expect.stringContaining('₦750') });
+        expect(repo.setStatus).not.toHaveBeenCalled();
+
+        repo.get.mockResolvedValue(product({ status: 'draft', uploadPaid: true }));
+        repo.setStatus.mockResolvedValue(true);
+        expect((await act('publish')).statusCode).toBe(200);
+      });
+
+      it('checks the store and the checklist before it asks for money', async () => {
+        set('upload_payment_enabled', true);
+        repo.get.mockResolvedValue(product({ status: 'draft', publishIssues: [{ field: 'media', message: 'Add at least one photo' }] }));
+        expect((await act('publish')).statusCode).toBe(422);
+        repo.getBusinessGate.mockResolvedValue({ status: 'pending', blockPublishing: false });
+        expect((await act('publish')).statusCode).toBe(403);
+      });
+
+      it('fee and review combine: pay first, then land in review', async () => {
+        set('upload_payment_enabled', true);
+        set('approval_required_products', true);
+        repo.get.mockResolvedValue(product({ status: 'rejected', uploadPaid: true }));
+        repo.setStatus.mockResolvedValue(true);
+        await act('publish');
+        expect(repo.setStatus).toHaveBeenCalledWith('b1', ID, 'rejected', 'pending_review');
+      });
+
+      it('ignores a stored value that no longer passes the rules and uses the default', async () => {
+        set('upload_payment_enabled', 'yes');
+        repo.get.mockResolvedValue(product({ status: 'draft' }));
+        repo.setStatus.mockResolvedValue(true);
+        expect((await act('publish')).statusCode).toBe(200);
+      });
     });
 
     it('detects a concurrent change instead of overwriting it', async () => {

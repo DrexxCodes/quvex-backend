@@ -35,6 +35,7 @@ interface ProductRow {
   low_stock_threshold: number | null;
   fulfilment_note: string | null;
   rejection_reason: string | null;
+  upload_paid: boolean;
   cover_url: string | null;
   created_at: Date;
   updated_at: Date;
@@ -46,7 +47,7 @@ const PRODUCT_SELECT = `
          p.compare_at_price_kobo::text as compare_at_price_kobo, p.category_id, p.sub_category_id,
          c.name as category_name, c.slug::text as category_slug, s.name as sub_name, s.slug::text as sub_slug,
          p.condition, p.tags, p.sku, p.track_quantity, p.stock_quantity, p.low_stock_threshold,
-         p.fulfilment_note, p.rejection_reason, p.cover_url, p.created_at, p.updated_at, p.published_at
+         p.fulfilment_note, p.rejection_reason, (p.upload_payment_id is not null) as upload_paid, p.cover_url, p.created_at, p.updated_at, p.published_at
     from public.products p
     left join public.categories c on c.id = p.category_id
     left join public.sub_categories s on s.id = p.sub_category_id`;
@@ -80,6 +81,7 @@ function toProduct(r: ProductRow, media: MediaItem[], groups: VariationGroup[]):
     lowStock: isLowStock(r.track_quantity, r.stock_quantity, r.low_stock_threshold) && ['active', 'paused', 'sold_out'].includes(r.status),
     fulfilmentNote: r.fulfilment_note,
     rejectionReason: r.rejection_reason,
+    uploadPaid: r.upload_paid,
     coverUrl: r.cover_url,
     media,
     variationGroups: groups,
@@ -278,6 +280,12 @@ export type WriteResult = { ok: true; product: SellerProduct; orphans: Orphans }
 
 export const productsRepository = {
   get: (businessId: string, id: string): Promise<SellerProduct | null> => loadProduct(db(), businessId, id),
+
+  /** Any seller's product, for admin review. Never expose this through a seller route. */
+  async getAny(id: string): Promise<SellerProduct | null> {
+    const { rows } = await db().query<{ business_id: string }>('select business_id from public.products where id = $1', [id]);
+    return rows[0] ? loadProduct(db(), rows[0].business_id, id) : null;
+  },
 
   async getBusinessGate(businessId: string): Promise<{ status: 'pending' | 'active' | 'suspended' | 'banned'; blockPublishing: boolean } | null> {
     const { rows } = await db().query<{ status: 'pending' | 'active' | 'suspended' | 'banned'; block_publishing: boolean }>(

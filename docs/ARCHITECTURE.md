@@ -42,6 +42,12 @@ Register a new module in `src/modules/index.ts`. Reference module: `health`.
 - Attach `set_updated_at()` to mutable tables, `forbid_update_delete()` to insert-only money tables.
 - Prod deploys require typing `deploy prod` (or `--confirm=prod` in CI).
 
+## Settings, secrets and audit
+
+- Platform rules live in `platform_settings`, defined once in `modules/settings/registry.ts` (a DB test checks the SQL seed matches). Read per request, never cached.
+- Third-party keys live in `platform_secrets`, encrypted in the app (`lib/crypto.ts`). RLS has no policies, so only the backend connection reads them.
+- Admin actions write to `audit_logs` in the same transaction as the change (`modules/audit`). The table is insert-only.
+
 ## Environments
 
 `APP_ENV=local|prod` picks `.env.local` or `.env.prod`. Production additionally requires the SES, Firebase and

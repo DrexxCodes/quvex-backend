@@ -1,5 +1,16 @@
 # Changelog
 
+## Stage 4: Admin settings and Paystack (4 Dec 2026)
+
+- SQL `014_audit_logs` (insert-only), `015_platform_settings` (14 seeded rules), `016_platform_secrets` (ciphertext only, no policies, revoked from clients), `017_payments`, `018_product_review` (`submitted_at`, `reviewed_at/by`, `upload_payment_id`, trigger that resets a decision when a product re-enters review).
+- Run `pnpm db:deploy --env=local`, then set `SECRET_ENCRYPTION_KEY` (32+ characters) before saving Paystack keys. Without it key endpoints answer 503 `SECRETS_NOT_CONFIGURED`.
+- Paystack keys are entered in the admin UI, encrypted with AES-256-GCM (key derived by HKDF, secret name as AAD), and only a masked hint is ever returned. The secret key is checked live against Paystack (`GET /balance`) before it is saved; bad keys are 422 `PAYSTACK_KEY_INVALID`, a test/live mismatch 422 `PAYSTACK_MODE_MISMATCH`, Paystack down 503. `POST /admin/paystack/test` checks without saving.
+- Settings: `GET/PATCH /admin/settings` (partial, audited with before and after), public `GET /settings/public` (no-store). Read fresh on every request, so a toggle changes the seller flow instantly. The upload fee needs saved keys and at least N100.
+- Approvals: `GET /admin/approvals/products` (oldest first, keyset), detail, `approve`, `reject {reason}`. With the toggle on, publishing a draft or rejected product sends it to `pending_review`. `GET /admin/summary` feeds the admin overview.
+- Upload payment: publishing answers 402 `PAYMENT_REQUIRED` with `details.amountKobo` until `POST /seller/products/:id/upload-payment` and `.../verify` succeed. One fee per listing for its lifetime (resubmits, resumes and restores are free). The verified amount and currency must equal the stored payment. Open checkouts are reused for 30 minutes.
+- Tests: 305 (was 191): crypto and rules, Paystack provider and admin HTTP, settings, approvals and payment HTTP, and 17 real Postgres cases (seed parity, RLS, review trigger, settle idempotency).
+- Not in this stage: the Paystack webhook (Stage 5), ledger entry for the fee (Stage 6), seller notifications on approve or reject (Stage 10), fee preview while pricing (Stage 6), lodge approval toggle use (Stage 8).
+
 ## Stage 3: Seller products (3 Dec 2026)
 
 - SQL `009_product_columns` (drafts may have no category or price, a check forces both for anything live; `fee_mode` kept nullable for the per-product fee later; `rejection_reason`, `fulfilment_note`),

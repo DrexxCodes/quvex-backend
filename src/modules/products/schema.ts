@@ -131,6 +131,7 @@ export const sellerProductSchema = z.object({
   lowStock: z.boolean(),
   fulfilmentNote: z.string().nullable(),
   rejectionReason: z.string().nullable(),
+  uploadPaid: z.boolean(),
   coverUrl: z.string().nullable(),
   media: z.array(mediaOut),
   variationGroups: z.array(groupOut),
