@@ -8,7 +8,7 @@ export type PaymentStatus = 'pending' | 'paid' | 'failed';
 export interface Payment {
   id: string;
   reference: string;
-  purpose: 'upload_fee';
+  purpose: 'upload_fee' | 'order' | 'lodge';
   status: PaymentStatus;
   amountKobo: number;
   email: string;

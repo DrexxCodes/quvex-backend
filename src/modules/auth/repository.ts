@@ -10,7 +10,7 @@ interface ContextRow {
   business_status: BusinessStatus | null;
 }
 
-const BUSINESS_COLUMNS = `id, owner_id, store_name, username::text as username, kind, status, status_reason, block_publishing,
+const BUSINESS_COLUMNS = `id, owner_id, store_name, username::text as username, kind, status, status_reason, suspended_until, block_publishing,
   logo_url, banner_url, bio, contact_phone, contact_email::text as contact_email, whatsapp, created_at`;
 
 interface BusinessRow {
@@ -21,6 +21,7 @@ interface BusinessRow {
   kind: BusinessKind;
   status: BusinessStatus;
   status_reason: string | null;
+  suspended_until: Date | null;
   block_publishing: boolean;
   logo_url: string | null;
   banner_url: string | null;
@@ -39,6 +40,7 @@ const toBusiness = (r: BusinessRow): Business => ({
   kind: r.kind,
   status: r.status,
   statusReason: r.status_reason,
+  suspendedUntil: r.suspended_until ? r.suspended_until.toISOString() : null,
   blockPublishing: r.block_publishing,
   logoUrl: r.logo_url,
   bannerUrl: r.banner_url,
@@ -106,11 +108,12 @@ export const authRepository = {
   async createBusiness(
     userId: string,
     input: OnboardInput,
+    kycRequired = true,
   ): Promise<{ ok: true; business: Business } | { ok: false; reason: 'not_found' | 'admin' | 'has_business' | 'username_taken' }> {
     const client = await db().connect();
     try {
       await client.query('begin');
-      const { rows: p } = await client.query<{ role: Role }>('select role from public.profiles where id = $1 for update', [userId]);
+      const { rows: p } = await client.query<{ role: Role; badge: string | null }>('select role, badge from public.profiles where id = $1 for update', [userId]);
       const profile = p[0];
       if (!profile) {
         await client.query('rollback');
@@ -126,14 +129,17 @@ export const authRepository = {
         return { ok: false, reason: 'has_business' };
       }
 
+      // With KYC on a new store waits for approval, unless the owner already holds the matching badge (a Verified Student opening a student store).
+      const held = input.kind === 'student' && (profile.badge === 'student' || profile.badge === 'alumni') ? profile.badge : null;
+      const status = !kycRequired || held ? 'active' : 'pending';
       let row: BusinessRow | undefined;
       try {
         const res = await client.query<BusinessRow>(
           `insert into public.businesses
-             (owner_id, store_name, username, kind, bio, contact_phone, contact_email, whatsapp, logo_url)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             (owner_id, store_name, username, kind, bio, contact_phone, contact_email, whatsapp, logo_url, status, badge)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::public.business_status, $11)
            returning ${BUSINESS_COLUMNS}`,
-          [userId, input.storeName, input.username, input.kind, input.bio ?? null, input.contactPhone, input.contactEmail ?? null, input.whatsapp ?? null, input.logoUrl ?? null],
+          [userId, input.storeName, input.username, input.kind, input.bio ?? null, input.contactPhone, input.contactEmail ?? null, input.whatsapp ?? null, input.logoUrl ?? null, status, held],
         );
         row = res.rows[0];
       } catch (err) {

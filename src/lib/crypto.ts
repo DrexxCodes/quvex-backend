@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AppError } from './errors.js';
 
 /**
@@ -37,3 +37,20 @@ export function maskSecret(value: string): string {
 
 export const secretsUnavailable = () =>
   new AppError(503, 'SECRETS_NOT_CONFIGURED', 'Storing keys needs SECRET_ENCRYPTION_KEY (at least 32 characters) in the backend environment.');
+
+/**
+ * Signed link tokens (guest order tracking). The token is HMAC-SHA256(key derived from SECRET_ENCRYPTION_KEY, "<scope>:<id>"),
+ * so nothing is stored: the backend can always recompute it, check it, or re-issue it (Stage 10 emails will carry the link).
+ * `scope` keeps tokens for different things from being swapped for each other.
+ */
+export function signToken(scope: string, id: string, passphrase: string): string {
+  const key = Buffer.from(hkdfSync('sha256', passphrase, 'quvex-link-tokens', 'hmac-sha256 v1', 32));
+  return createHmac('sha256', key).update(`${scope}:${id}`).digest('base64url');
+}
+
+/** Constant time comparison, so a wrong token leaks nothing about the right one. */
+export function verifyToken(scope: string, id: string, token: string, passphrase: string): boolean {
+  const expected = Buffer.from(signToken(scope, id, passphrase));
+  const given = Buffer.from(token);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}

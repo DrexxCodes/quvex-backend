@@ -4,7 +4,7 @@ import type { Payment, PaymentStatus } from './types.js';
 interface PaymentRow {
   id: string;
   reference: string;
-  purpose: 'upload_fee';
+  purpose: 'upload_fee' | 'order' | 'lodge';
   status: PaymentStatus;
   amount_kobo: string;
   email: string;
@@ -79,6 +79,7 @@ export const paymentsRepository = {
       if (rows[0]?.product_id) {
         await client.query('update public.products set upload_payment_id = $1 where id = $2 and upload_payment_id is null', [rows[0].id, rows[0].product_id]);
       }
+      if (rows[0] && rows[0].purpose === 'upload_fee') await client.query('select public.post_upload_fee($1)', [rows[0].id]); // platform revenue (Stage 6)
       const current = rows[0] ?? (await client.query<PaymentRow>(`select ${COLUMNS} from public.payments where reference = $1`, [reference])).rows[0];
       await client.query('commit');
       return current ? toPayment(current) : null;

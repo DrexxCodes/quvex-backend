@@ -1,3 +1,4 @@
+import { settingsService } from '../settings/service.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { authRepository } from './repository.js';
 import { RESERVED_USERNAMES, USERNAME_RE } from './schema.js';
@@ -26,7 +27,7 @@ export const authService = {
 
   async onboardSeller(userId: string, input: OnboardInput): Promise<Business> {
     if (RESERVED_USERNAMES.has(input.username)) throw badRequest('That username is reserved');
-    const result = await authRepository.createBusiness(userId, input);
+    const result = await authRepository.createBusiness(userId, input, (await settingsService.getAll()).kycRequiredSellers);
     if (result.ok) return result.business;
     switch (result.reason) {
       case 'username_taken':

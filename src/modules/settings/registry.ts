@@ -13,7 +13,7 @@ export const settingsShape = {
   approvalRequiredLodges: z.boolean(),
   uploadPaymentEnabled: z.boolean(),
   uploadPaymentAmountKobo: int(0, 100_000_000),
-  // fees (Stage 6 applies them to orders)
+  // fees (Stage 5 snapshots them on each order, Stage 6 turns them into ledger entries)
   feePercentBps: int(0, 5000),
   feeFlatKobo: int(0, 10_000_000),
   // wallet and payouts (Stage 6)
@@ -26,6 +26,14 @@ export const settingsShape = {
   reservationMinutes: int(1, 120),
   lodgeAutoReleaseDays: int(1, 60),
   listingExpiryDays: int(1, 365),
+  // refunds (Stage 5)
+  refundWindowDays: int(1, 60),
+  refundSellerResponseDays: int(1, 30),
+  // verification, roommates (Stage 9)
+  kycRequiredSellers: z.boolean(),
+  kycPurgeDays: int(1, 365),
+  roommateExpiryDays: int(7, 60),
+  approvalRequiredRoommates: z.boolean(),
 };
 
 export const settingsSchema = z.object(settingsShape);
@@ -47,6 +55,12 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   reservationMinutes: 15,
   lodgeAutoReleaseDays: 7,
   listingExpiryDays: 30,
+  refundWindowDays: 7,
+  refundSellerResponseDays: 3,
+  kycRequiredSellers: true,
+  kycPurgeDays: 30,
+  roommateExpiryDays: 14,
+  approvalRequiredRoommates: false,
 };
 
 export const SETTING_FIELDS = Object.keys(settingsShape) as SettingField[];

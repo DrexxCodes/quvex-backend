@@ -40,6 +40,8 @@ export interface ProductCard {
 }
 
 export interface ProductFilters {
+  /** A seller's username: the storefront page lists one business's products. Not exposed on the public browse query. */
+  seller?: string | undefined;
   category?: string | undefined;
   sub?: string | undefined;
   q?: string | undefined;

@@ -2,7 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import adminCatalogRoutes from './admin.routes.js';
 import { catalogController } from './controller.js';
-import { categoriesResponse, categoryResponse, categorySlugParams, errorResponse, productListQuery, productListResponse } from './schema.js';
+import { z } from 'zod';
+import { getProductDetail } from './detail.js';
+import { categoriesResponse, categoryResponse, categorySlugParams, errorResponse, productDetailResponse, productListQuery, productListResponse } from './schema.js';
 
 export default async function catalogRoutes(app: FastifyInstance) {
   const r = app.withTypeProvider<ZodTypeProvider>();
@@ -35,6 +37,20 @@ export default async function catalogRoutes(app: FastifyInstance) {
       response: { 200: productListResponse, 400: errorResponse },
     },
     handler: catalogController.products,
+  });
+
+  r.get('/catalog/products/:id', {
+    config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+    schema: {
+      tags: ['catalog'],
+      summary: 'One live product for its page: gallery, option groups with stock flags, low stock, seller. Hidden or draft products are 404',
+      params: z.object({ id: z.uuid() }),
+      response: { 200: productDetailResponse, 404: errorResponse },
+    },
+    handler: async (req, reply) => {
+      reply.header('cache-control', 'public, max-age=0, s-maxage=10, stale-while-revalidate=30');
+      return { product: await getProductDetail(req.params.id) };
+    },
   });
 
   await app.register(adminCatalogRoutes);

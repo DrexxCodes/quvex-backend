@@ -32,6 +32,7 @@ export const businessSchema = z.object({
   kind: businessKindSchema,
   status: businessStatusSchema,
   statusReason: z.string().nullable(),
+  suspendedUntil: z.string().nullable(),
   blockPublishing: z.boolean(),
   logoUrl: z.string().nullable(),
   bannerUrl: z.string().nullable(),

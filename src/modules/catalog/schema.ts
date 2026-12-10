@@ -75,3 +75,21 @@ export const productListResponse = z.object({ items: z.array(productCardSchema),
 export const errorResponse = z.object({
   error: z.object({ code: z.string(), message: z.string(), details: z.unknown().optional(), requestId: z.string().optional() }),
 });
+
+export const productDetailResponse = z.object({
+  product: z.object({
+    id: z.uuid(), title: z.string(), description: z.string().nullable(), priceKobo: z.number().int(), compareAtPriceKobo: z.number().int().nullable(),
+    condition: z.string(), sku: z.string().nullable(), tags: z.array(z.string()), coverUrl: z.string().nullable(),
+    media: z.array(z.object({ id: z.uuid(), kind: z.enum(['image', 'video']), url: z.string() })),
+    status: z.enum(['active', 'sold_out']), available: z.number().int().nullable(), lowStock: z.boolean(),
+    category: z.object({ id: z.uuid(), name: z.string(), slug: z.string() }).nullable(),
+    seller: z.object({
+      username: z.string(), storeName: z.string(), logoUrl: z.string().nullable(), kind: z.enum(['merchant', 'lodge_agent', 'student']), badge: z.enum(['student', 'merchant', 'lodge_agent', 'alumni']).nullable(), active: z.boolean(),
+      joinedAt: z.string(), productCount: z.number().int(), rating: z.object({ average: z.number(), count: z.number().int() }).nullable(),
+    }),
+    groups: z.array(z.object({
+      id: z.uuid(), name: z.string(), required: z.boolean(),
+      values: z.array(z.object({ id: z.uuid(), label: z.string(), priceAdjustmentKobo: z.number().int(), soldOut: z.boolean(), available: z.number().int().nullable() })),
+    })),
+  }),
+});

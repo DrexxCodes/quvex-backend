@@ -374,6 +374,8 @@ export const productsRepository = {
     if (!urls.length) return [];
     const { rows } = await db().query<{ url: string }>(
       `select url from public.product_media where url = any($1::text[])
+       union select url from public.lodge_media where url = any($1::text[])
+       union select url from public.roommate_media where url = any($1::text[])
        union select image_url from public.variation_values where image_url = any($1::text[])`,
       [urls],
     );

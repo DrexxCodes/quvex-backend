@@ -26,6 +26,7 @@ export interface Business {
   kind: BusinessKind;
   status: BusinessStatus;
   statusReason: string | null;
+  suspendedUntil: string | null;
   blockPublishing: boolean;
   logoUrl: string | null;
   bannerUrl: string | null;

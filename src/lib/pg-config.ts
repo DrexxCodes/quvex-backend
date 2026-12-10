@@ -36,8 +36,8 @@ export function explainPgError(err: unknown, url: string | undefined): string {
     return [
       message,
       '',
-      `Your DATABASE_URL uses Supabase's direct host (${hostOf(url)}), which is IPv6 only.`,
-      'Your network has no IPv6 route to it. Use the Session pooler string instead:',
+      `The DATABASE_URL uses Supabase's direct host (${hostOf(url)}), which is IPv6 only.`,
+      'The network has no IPv6 route to it. Use the Session pooler string instead:',
       '  Supabase dashboard > Connect > Session pooler (port 5432), e.g.',
       '  postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres',
       'Note the user is postgres.<project-ref>, not plain postgres. Do not use the Transaction pooler (6543) for db:deploy.',

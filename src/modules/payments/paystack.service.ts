@@ -41,6 +41,14 @@ export const paystackConfigService = {
   getSecretKey: (): Promise<string | null> => readSecret('paystack_secret_key'),
 
   /**
+   * The key that signs webhooks (x-paystack-signature): the separate webhook secret when the admin saved one,
+   * otherwise the secret key, which is what Paystack signs with. Null when neither is saved.
+   */
+  async getWebhookSigningKey(): Promise<string | null> {
+    return (await readSecret('paystack_webhook_secret')) ?? (await readSecret('paystack_secret_key'));
+  },
+
+  /**
    * Calls Paystack with the key being tested (typed into the form, or the saved one when none is given) and says whether
    * it works and whether it is a test or live key. A public key of the other mode is flagged. Never throws for a bad key.
    */

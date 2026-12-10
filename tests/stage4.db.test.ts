@@ -45,7 +45,7 @@ describe.skipIf(!url)('stage 4 database', () => {
     });
     it('only admins can read them through RLS', async () => {
       const n = (id: string | null) => asRole(client, id, async () => (await client.query('select 1 from public.platform_settings')).rowCount);
-      expect(await n(U.admin)).toBe(14);
+      expect(await n(U.admin)).toBe(20);
       expect(await n(U.alice)).toBe(0);
       expect(await n(null)).toBe(0);
     });

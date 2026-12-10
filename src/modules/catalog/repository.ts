@@ -102,6 +102,7 @@ export const catalogRepository = {
     const add = (v: unknown) => (params.push(v), `$${params.length}`);
     const where: string[] = [`p.status in ('active', 'sold_out')`, `b.status <> 'banned'`, 'c.is_active'];
 
+    if (f.seller) where.push(`b.username = ${add(f.seller)}`);
     if (f.category) where.push(`c.slug = ${add(f.category)}`);
     if (f.sub) where.push(`s.slug = ${add(f.sub)} and s.is_active`);
     if (f.minPrice !== undefined) where.push(`p.price_kobo >= ${add(f.minPrice)}`);

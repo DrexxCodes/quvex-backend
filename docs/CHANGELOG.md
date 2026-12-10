@@ -1,5 +1,115 @@
 # Changelog
 
+## Stage 10: Moderation and notifications (10 Dec 2026)
+
+**Added**
+- `sql/037_notifications.sql`: `notifications` (the in-app inbox and the email/push outbox in one table, with per-channel status, attempts and next try), `device_tokens`, `queue_notification()` (deduped by key), realtime on `notifications` and `businesses`.
+- `sql/038_notification_triggers.sql`: database triggers queue a notification in the same transaction as the event: orders (confirmed, new, processing, shipped, delivered, completed, out-of-stock cancel), refunds, escrow and disputes, payouts, PIN lock, payout freezes, store suspended/banned/restored, listing approvals and expiries, verification decisions, reports (in-app only), low stock, plus admin alerts (escalated refund, dispute, payout pending).
+- `sql/039_moderation.sql`: `status_changed_at/by`, `restore_status_for()`, `lift_expired_suspensions()`, report notes and indexes.
+- `modules/notifications`: `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/read`, `POST|DELETE /notifications/devices`; delivery service with leased claiming and retries (1m, 5m, 15m, 1h, 3h, then `failed`).
+- `modules/moderation`: admin stores list and detail, `approve`, `suspend` (reason, optional days, optional publishing block), `ban`, `restore`; one reports queue for products, lodges, roommate posts and stores (`dismiss` or `takedown`, closes every open report on the item); audit viewer `GET /admin/audit`. Every change is audited in the same transaction.
+- Providers: SES (prod only, sender `<store>@EMAIL_DOMAIN` shown as "Store via Quvex", transient vs permanent errors) and FCM multicast (dead tokens removed).
+- Jobs: `notify-dispatch` (15 s), `moderation-sweep` (60 s: lifts expired suspensions, queues low-stock alerts), `purge-notifications` (15 min, read rows older than 90 days).
+- `/admin/summary` also returns `openReports` and `suspendedBusinesses`; the auth business payload and the public store payload gained `suspendedUntil` and `id`.
+- Forgot-PIN mail failures now answer 503 `EMAIL_FAILED`.
+- New tests (`stage10.db`, `stage10-units`, `stage10-http`); 618 in total. The roommate report tests moved from stage 9 into stage 10.
+
+**Changed**
+- The roommate-only report queue moved into the moderation module (`/admin/reports` now covers everything).
+
+**Decisions to confirm**
+- A takedown sets a product or lodge to `rejected` (roommate post to `removed`) with the admin's note as the reason. With approvals switched off the owner can resubmit it straight away.
+- Suspended: no withdrawals, orders keep arriving; with the publishing block, no new listings. Banned: storefront hidden, seller area closed, restore is admin-only.
+- `status_reason` and `suspended_until` are still readable by anonymous users through the public business RLS policy (it predates this stage). Worth narrowing in a later pass.
+
+
+
+## Stage 9: Locations, verification and roommates (9 Dec 2026)
+
+**Added**
+- `sql/034_locations.sql`: managed `locations` (state, school, campus, zone, plus city hubs), preloaded with the UNIZIK tree, `active_locations` view, `lodge_listings.zone_id`.
+- `sql/035_verification.sql`: `badge` on profiles and stores, `profiles.location_id`, `verifications`, private `kyc-docs` bucket, `decide_verification`, `upgrade_to_alumni`, photo-deleted marker. Four settings: `kycRequiredSellers`, `kycPurgeDays`, `roommateExpiryDays`, `approvalRequiredRoommates`.
+- `sql/036_roommates.sql`: `roommate_posts`, `roommate_media`, `reports`, `contact_logs`.
+- `modules/locations`, `modules/verification`, `modules/roommates` (see their READMEs).
+- Lodges: pick a zone (`zoneId` fills the place names), filter browse by `zoneId` or `campusId`, `POST /catalog/lodges/:id/contact` (agreement ticked, signed in, logged).
+- Verified badge in the public seller data (product page seller block, store page), lodge cards and pages, escrow and order screens.
+- Job `verification-sweep` (every 15 min): expire roommate posts, delete ID photos past their date.
+- `/admin/summary` also returns `pendingVerifications` and `pendingRoommates`.
+- 68 new tests (`stage9.db`, `stage9-units`, `stage9-http`), 567 in total.
+
+**Decisions to confirm**
+- With the KYC toggle on (the default) a new store is `pending` until its ID is approved. That approval is what lets a seller publish. Before this stage nothing could move a store out of `pending`.
+- The lodge agent's phone is shown after the student ticks the agreement and is signed in (PRD 5.17), logged. Payment still only goes through escrow. Roommate contact is the same: signed in, logged.
+- Same-gender matching needs the viewer to say who they are looking as once (remembered on the device). There is no gender on the account.
+- Roommate posts need Verified Student exactly (Alumni can no longer post).
+- ID photos of a pending request are never auto-deleted; a decided request's are deleted `kycPurgeDays` after the decision.
+- Reports are basic (roommate screen only) until Stage 10.
+
+**Changed**
+- `createBusiness` takes the KYC setting (default on). `protect_profile_columns` also blocks clients from writing badges.
+- Orphan-file checks also look at `roommate_media`.
+- Settings: 16 -> 20 fields.
+
+## Stage 8: Lodges and escrow (7 Dec 2026)
+
+**Added**
+- `sql/031_lodge_listings.sql`: `lodge_listings` (itemised rent, caution and agency fee, generated total, text location, amenities, expiry) and `lodge_media` (cover mirror trigger, one video). RLS: public sees live lodges of unbanned stores.
+- `sql/032_escrows.sql`: `escrows` (snapshot of listing and fee rule, one escrow with money per lodge), `escrow_events`, `disputes`, `dispute_messages` (the last two insert-only). `payments.purpose` now allows `lodge`.
+- `sql/033_escrow_functions.sql`: `fund_escrow`, `release_escrow`, `open_escrow_dispute`, `withdraw_escrow_dispute`, `resolve_escrow_dispute`, `finish_escrow_refund`, `expire_lodge_listings`. `ledger_entries.escrow_id` added; sale and fee entries may belong to an escrow instead of an order. `wallet_day_totals` counts lodge releases as sales.
+- `modules/lodges`: public browse and page (`/catalog/lodges`, keyset, 3 sorts, filters), agent CRUD and lifecycle (`/seller/lodges`, free renew), admin approval queue (`/admin/approvals/lodges`).
+- `modules/escrow`: checkout (`/lodges/checkout`, `/verify`), `/escrows`, confirm, dispute, notes, withdraw, `/seller/escrows`, admin `/admin/escrows`, `/resolve`, `/retry-refund`.
+- Job `lodge-escrow` (every 5 min): auto-release, close unpaid bookings, send stuck refunds, expire listings.
+- Webhook: `charge.success` for `lodge` payments and escrow refunds are handled before the order refund path.
+- `/admin/summary` now also returns `pendingLodges`, `openDisputes`, `heldEscrows`.
+- Wallet day sheet lists lodge releases (`kind: 'lodge'`); admin ledger explorer shows the escrow number.
+- 66 new tests (`stage8.db`, `stage8-units`, `stage8-http`), 499 in total.
+
+**Decisions to confirm**
+- Lodge listings are free to publish: the pay-to-upload toggle still covers products only.
+- Any seller may list lodges (not only `lodge_agent` stores). Easy to restrict.
+- A lodge needs at least 3 photos to go live.
+- Dispute window = the auto-release window. After release, there is no dispute path; refunds after release are a manual admin matter.
+- The caution fee is released with the rest. A separate caution-return flow is not built.
+- Price edits on a rented lodge are allowed: the escrow keeps its own snapshot.
+
+**Changed**
+- `products/repository.ts`: orphan-file check also looks at `lodge_media` (one shared bucket).
+
+## Stage 7: Storefronts, analytics and inventory (6 Dec 2026)
+
+- SQL `030_low_stock_alerts`: table `low_stock_alerts` (one row per crossing), partial unique index on open alerts (this is what guarantees "once"), triggers on `products` and `variation_values` calling `refresh_low_stock`, `claim_low_stock_alerts(n)` (`for update skip locked`, stamps `notified_at` for Stage 10). Backfills alerts for products already low.
+- Public storefront: `GET /catalog/sellers/:username` (leading `@` accepted, banned stores are 404) and `GET /catalog/sellers/:username/products` (keyset, 20 per page by default, `q` and `sort`). Product detail now carries a `seller` brief (kind, active, joined, live product count, `rating` always null until reviews ship).
+- Seller analytics: `GET /seller/analytics/overview?from&to` from `ledger_entries`, so every figure reconciles with the wallet calendar. Totals, previous period (same length, ending the day before), daily series, order status, category share (top 5 plus Other), top products. Range default 30 days, max 366.
+- Seller inventory: `GET /seller/inventory` (tabs all, low, out, untracked, search, counts), `/alerts`, `/products/:id/movements` (keyset history), `PATCH /seller/inventory/stock` (1 to 100 updates, all or nothing, products locked in id order).
+- Tests: 433 (was 387): alert once, restock then re-cross, concurrent sales, claim once, RLS, storefront paging 20/20/5, analytics vs ledger, seller isolation, bulk stock.
+- Not yet: alerts are in-app only; email and push go out with Stage 10. Ratings are a placeholder. A cancelled order stays in analytics until a refund posts, because the ledger records the sale at payment.
+
+## Stage 6: Payouts and seller wallet (6 Dec 2026)
+
+- SQL `026_ledger` (insert-only `ledger_entries`, `wallets`, `post_order_sale`, `post_order_refund`, `post_upload_fee`), `027_withdrawals` (bank accounts, bank list cache, withdrawals, `wallet_day_totals`, `wallet_balances`, `create_withdrawal`, `reverse_withdrawal`, backfill of existing orders, refunds and upload fees), `028_pin_security` (10 seeded questions, hashed PIN and answers, attempt counters, reset tokens), `029_payout_controls` (freezes, payout fee tiers, flat override).
+- Money is posted inside the same transaction that pays, refunds or settles, so the ledger cannot drift. Each sale waits `holdPeriodDays`; an open refund or dispute holds it back; a refund inside the hold shrinks the pending money and returns its share of the platform fee.
+- Withdrawals are per sale day, idempotent by key, and locked per wallet: two taps or two devices give one withdrawal. The amount the seller saw is sent back and checked (`AMOUNT_CHANGED` if the day moved). A failed, reversed or rejected transfer posts opposite entries and the day is withdrawable again.
+- Seller API: `/wallet/summary`, `/calendar?month=`, `/days/:day`, `/banks`, `/accounts`, `/accounts/resolve`, `/security/*` (setup, change, forgot via emailed link), `/withdrawals/pin-check`, `/withdrawals`, `/fee-preview`, `PATCH /wallet/fee-mode`. PIN routes are rate limited on top of the lockout (3 wrong, `pinLockoutMinutes`).
+- Admin API: `/admin/money/*` (summary, approvals, ledger), `/admin/payouts/freezes` (seller-day, global-day, payout-date), `/fees` (tiers and flat override), `/questions`, `/sellers` and `unlock-pin`. All writes are audited.
+- Paystack: bank list, account resolve, recipients, transfers, verify, balance. Webhook handles `transfer.success|failed|reversed`; job `reconcile-transfers` (every 2 min) settles transfers whose webhook never arrived.
+- Tests: 387 (was 343): units, HTTP, and DB tests for posting, hold, replay, double withdraw, concurrency, reversal, refunds, freezes, PIN lockout.
+- Needs: turn OFF transfer OTP in the Paystack dashboard (Settings, Preferences) or transfers wait for an OTP no one can enter.
+- Not yet: emails are logged in dev and answer 503 `EMAIL_NOT_CONFIGURED` in production until SES lands (Stage 10), so "Forgot PIN" works end to end only in dev until then. No notifications yet (Stage 10). PIN and answers use scrypt, not argon2.
+- Not tested live: one real test-mode transfer (success and failure) is still to be done by hand.
+
+## Stage 5: Checkout and orders (5 Dec 2026)
+
+- SQL `019_orders` (checkouts, orders per seller, items snapshot, insert-only events, `businesses.fee_mode`), `020_cart`, `021_stock_reservations` (`reserve_stock`, `settle_stock`, `release_stock`, `expire_reservations`, `restock_order_item`, all locked and revoked from clients), `022_refunds`, `023_refund_storage`, `024_webhook_events`, `025_order_settings` (`refund_window_days` 7, `refund_seller_response_days` 3; settings are now 16).
+- Cart: guest cart stays in the browser, signed-in cart is saved and merged on login. `/cart/quote` prices everything on the server.
+- Checkout: one Paystack payment, one order per seller, stock held for `reservationMinutes`, deducted atomically on payment. No overselling under concurrency (tested 8 buyers for 3 units, plus the SQL guard alone). Products are locked in id order before any insert, which fixed a deadlock the concurrency test found.
+- Webhook with signature check, stored-first idempotency and retry. Late payments on timed-out checkouts are honoured; payments that arrive after the stock is gone are refunded in full automatically.
+- Orders: buyer, guest (signed link), seller (process, ship, deliver) and admin lookup. Refunds: buyer request, seller decision, escalation, admin decision and direct refund, Paystack refund API, restock option.
+- Public `GET /catalog/products/:id` for the product page. `GET /admin/summary` now includes `escalatedRefunds`.
+- Jobs (server only): expire holds, reconcile checkouts, retry webhooks, auto-complete orders.
+- Set the webhook URL in Paystack to `{API}/webhooks/paystack`. `SECRET_ENCRYPTION_KEY` is required to sign order links.
+- Tests: 343 (was 305): fees, tokens, cursor, refund math, signature, webhook and guard HTTP, and 10 real Postgres cases.
+- Not in this stage: payouts and the seller wallet (Stage 6), notifications and emails (Stage 10).
+
 ## Stage 4: Admin settings and Paystack (4 Dec 2026)
 
 - SQL `014_audit_logs` (insert-only), `015_platform_settings` (14 seeded rules), `016_platform_secrets` (ciphertext only, no policies, revoked from clients), `017_payments`, `018_product_review` (`submitted_at`, `reviewed_at/by`, `upload_payment_id`, trigger that resets a decision when a product re-enters review).
