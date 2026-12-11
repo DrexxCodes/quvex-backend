@@ -1,5 +1,20 @@
 # Changelog
 
+## Change: Upstash Redis cache, recent products, app-wide rate limit fallback (11 Dec 2026)
+
+**Added**
+- **Upstash Redis** (`@upstash/redis`, REST). Env vars `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (both or neither; see `.env.example`). `providers/redis` gives the client, or null when unset.
+- `lib/cache.ts`: `cached(key, ttlSeconds, loader)`, a read-through cache. The entry expires by itself after the TTL (that is the invalidation), concurrent misses share one load, and Redis being down never fails a request (the loader just runs). Keys look like `quvex:<APP_ENV>:...`, so local and prod can share one database.
+- `GET /catalog/recent`: the 20 newest listed products, cached 5 minutes (`RECENT_TTL_SECONDS`), for the home page.
+- `tests/cache.test.ts` (7 tests).
+
+**Changed**
+- **Rate limit across the app**: with Redis the global limit stays at 300 requests per minute per IP. Without Redis nothing is cached, so the limit drops to `FALLBACK_RATE_LIMIT_MAX` (default 100) on every route, including routes that set a looser limit of their own, and a warning is logged at start-up.
+- `config/env.ts`: the three new variables; the two Upstash ones must come as a pair.
+
+**Notes**
+- Run `pnpm install` (new dependency, `pnpm-lock.yaml` updated).
+
 ## Fix: one Order ID per purchase, cart emptied on payment, card data (11 Dec 2026)
 
 **Added**

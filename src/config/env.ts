@@ -51,6 +51,12 @@ const schema = z
     FIREBASE_PROJECT_ID: optionalString,
     FIREBASE_CLIENT_EMAIL: optionalString,
     FIREBASE_PRIVATE_KEY: optionalString,
+
+    /** Upstash Redis (REST). Optional: without both, nothing is cached and the app-wide rate limit tightens (see plugins/rate-limit.ts). */
+    UPSTASH_REDIS_REST_URL: optionalUrl,
+    UPSTASH_REDIS_REST_TOKEN: optionalString,
+    /** Requests per minute per IP across the whole app while Redis is not configured (the database is then the only cache). */
+    FALLBACK_RATE_LIMIT_MAX: z.preprocess(emptyToUndefined, z.coerce.number().int().min(10).max(10_000).default(100)),
   })
   .superRefine((env, ctx) => {
     // Core wiring is required everywhere except in tests that opt out.
@@ -62,6 +68,10 @@ const schema = z
     }
     if (env.SECRET_ENCRYPTION_KEY !== undefined && env.SECRET_ENCRYPTION_KEY.length < 32) {
       ctx.addIssue({ code: 'custom', path: ['SECRET_ENCRYPTION_KEY'], message: 'must be at least 32 characters' });
+    }
+    if (Boolean(env.UPSTASH_REDIS_REST_URL) !== Boolean(env.UPSTASH_REDIS_REST_TOKEN)) {
+      const missing = env.UPSTASH_REDIS_REST_URL ? 'UPSTASH_REDIS_REST_TOKEN' : 'UPSTASH_REDIS_REST_URL';
+      ctx.addIssue({ code: 'custom', path: [missing], message: `${missing} is required when the other Upstash key is set` });
     }
     // Messaging providers are only mandatory in production.
     if (env.APP_ENV === 'prod') {

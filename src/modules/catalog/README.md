@@ -7,6 +7,7 @@ Categories, sub categories and the storefront product search. Admin management o
 | `GET /catalog/categories` | public | every active category with sub categories and `productCount`, one query |
 | `GET /catalog/categories/:slug` | public | one category |
 | `GET /catalog/products` | public, 120/min | search and filter, cursor pagination |
+| `GET /catalog/recent` | public, 120/min | the 20 newest listed products for the home page; Redis cache, 5 minute expiry (`lib/cache.ts`) |
 | `GET /admin/catalogue/categories` | admin | all categories including inactive |
 | `POST /admin/catalogue/categories` | admin | create (slug optional) |
 | `PATCH /admin/catalogue/categories/:id` | admin | edit |

@@ -71,6 +71,8 @@ export const productCardSchema = z.object({
   seller: z.object({ username: z.string(), storeName: z.string(), logoUrl: z.string().nullable() }),
 });
 
+export const recentProductsResponse = z.object({ items: z.array(productCardSchema) });
+
 export const productListResponse = z.object({ items: z.array(productCardSchema), nextCursor: z.string().nullable() });
 
 export const errorResponse = z.object({

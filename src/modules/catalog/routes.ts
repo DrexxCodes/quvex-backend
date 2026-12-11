@@ -4,7 +4,7 @@ import adminCatalogRoutes from './admin.routes.js';
 import { catalogController } from './controller.js';
 import { z } from 'zod';
 import { getProductDetail } from './detail.js';
-import { categoriesResponse, categoryResponse, categorySlugParams, errorResponse, productDetailResponse, productListQuery, productListResponse } from './schema.js';
+import { categoriesResponse, categoryResponse, categorySlugParams, errorResponse, productDetailResponse, productListQuery, productListResponse, recentProductsResponse } from './schema.js';
 
 export default async function catalogRoutes(app: FastifyInstance) {
   const r = app.withTypeProvider<ZodTypeProvider>();
@@ -37,6 +37,16 @@ export default async function catalogRoutes(app: FastifyInstance) {
       response: { 200: productListResponse, 400: errorResponse },
     },
     handler: catalogController.products,
+  });
+
+  r.get('/catalog/recent', {
+    config: { rateLimit: { max: 120, timeWindow: '1 minute' } },
+    schema: {
+      tags: ['catalog'],
+      summary: 'The 20 newest listed products (home page). Cached in Redis for 5 minutes when Upstash is configured',
+      response: { 200: recentProductsResponse },
+    },
+    handler: catalogController.recent,
   });
 
   r.get('/catalog/products/:id', {

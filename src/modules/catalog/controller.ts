@@ -18,6 +18,11 @@ export const catalogController = {
     return { category: await catalogService.getCategory(req.params.slug) };
   },
 
+  recent: async (_req: FastifyRequest, reply: FastifyReply) => {
+    publicCache(reply, 60);
+    return { items: await catalogService.listRecent() };
+  },
+
   products: async (req: FastifyRequest<{ Querystring: z.infer<typeof productListQuery> }>, reply: FastifyReply) => {
     publicCache(reply, 15);
     return catalogService.listProducts(req.query);
