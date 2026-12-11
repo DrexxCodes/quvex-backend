@@ -75,6 +75,7 @@ interface ProductRow {
   cover_url: string | null;
   condition: ProductCondition;
   in_stock: boolean;
+  needs_options: boolean;
   store_name: string;
   username: string;
   logo_url: string | null;
@@ -129,6 +130,8 @@ export const catalogRepository = {
       select p.id, p.title, p.price_kobo::text as price_kobo, p.compare_at_price_kobo::text as compare_at_price_kobo,
              p.cover_url, p.condition,
              (p.status = 'active' and (not p.track_quantity or coalesce(p.stock_quantity, 0) > 0)) as in_stock,
+             exists (select 1 from public.variation_groups g where g.product_id = p.id and g.required
+                      and exists (select 1 from public.variation_values v where v.group_id = g.id)) as needs_options,
              b.store_name, b.username::text as username, b.logo_url,
              ${sort.text} as cursor_value
         from public.products p
@@ -153,6 +156,7 @@ export const toProductCard = (r: ProductRow): ProductCard => ({
   coverUrl: r.cover_url,
   condition: r.condition,
   inStock: r.in_stock,
+  needsOptions: r.needs_options,
   seller: { username: r.username, storeName: r.store_name, logoUrl: r.logo_url },
 });
 

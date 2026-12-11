@@ -14,7 +14,7 @@ const owner = (o: OrderRow) => ({ buyerId: o.buyer_id, checkoutId: o.checkout_id
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 export const toSummary = (o: OrderRow, withBuyer = false) => ({
-  id: o.id, orderNumber: o.order_number, status: o.status, storeName: o.store_name, storeBadge: o.store_badge, totalKobo: Number(o.total_kobo), refundedKobo: Number(o.refunded_kobo),
+  id: o.id, orderNumber: o.order_number, checkoutId: o.checkout_id, checkoutNumber: o.checkout_number, status: o.status, storeName: o.store_name, storeBadge: o.store_badge, totalKobo: Number(o.total_kobo), refundedKobo: Number(o.refunded_kobo),
   itemCount: o.item_count, firstItem: o.first_item, firstCover: o.first_cover, openRefunds: o.open_refunds, createdAt: o.created_at.toISOString(),
   ...(withBuyer ? { buyerEmail: o.buyer_email, contactName: o.contact_name } : {}),
 });
@@ -26,7 +26,7 @@ async function detail(o: OrderRow, perspective: 'buyer' | 'seller' | 'admin') {
   const refundable = (REFUNDABLE_STATUSES as readonly string[]).includes(o.status);
   const allRefunded = items.every((i) => i.refunded_quantity >= i.quantity);
   return {
-    id: o.id, orderNumber: o.order_number, checkoutId: o.checkout_id, status: o.status, storeName: o.store_name, storeBadge: o.store_badge,
+    id: o.id, orderNumber: o.order_number, checkoutId: o.checkout_id, checkoutNumber: o.checkout_number, status: o.status, storeName: o.store_name, storeBadge: o.store_badge,
     subtotalKobo: Number(o.subtotal_kobo), serviceFeeKobo: Number(o.service_fee_kobo), totalKobo: Number(o.total_kobo), refundedKobo: Number(o.refunded_kobo),
     trackingNote: o.tracking_note, createdAt: o.created_at.toISOString(), paidAt: iso(o.paid_at), shippedAt: iso(o.shipped_at), deliveredAt: iso(o.delivered_at), completedAt: iso(o.completed_at),
     contact: { name: o.contact_name, email: o.buyer_email, phone: o.contact_phone },

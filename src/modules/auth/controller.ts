@@ -1,7 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import { unauthorized } from '../../lib/errors.js';
-import type { onboardBody, updateMeBody, usernameQuery } from './schema.js';
+import type { onboardBody, updateMeBody, updateStoreBody, usernameQuery } from './schema.js';
 import { authService } from './service.js';
 
 const userId = (req: FastifyRequest) => {
@@ -25,4 +25,8 @@ export const authController = {
     const business = await authService.onboardSeller(userId(req), req.body);
     return reply.code(201).send({ business });
   },
+
+  updateStore: async (req: FastifyRequest<{ Body: z.infer<typeof updateStoreBody> }>) => ({
+    business: await authService.updateStore(userId(req), req.body),
+  }),
 };

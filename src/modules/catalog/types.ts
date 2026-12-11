@@ -36,6 +36,8 @@ export interface ProductCard {
   coverUrl: string | null;
   condition: ProductCondition;
   inStock: boolean;
+  /** A required option (size, colour...) must be chosen, so the card cannot add it straight to the cart. */
+  needsOptions: boolean;
   seller: { username: string; storeName: string; logoUrl: string | null };
 }
 

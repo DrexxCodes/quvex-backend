@@ -1,4 +1,6 @@
+import { config } from '../../config/index.js';
 import { settingsService } from '../settings/service.js';
+import { BUSINESS_MEDIA_BUCKET, isOwnMediaUrl } from '../products/media-guard.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
 import { authRepository } from './repository.js';
 import { RESERVED_USERNAMES, USERNAME_RE } from './schema.js';
@@ -39,5 +41,17 @@ export const authService = {
       default:
         throw new AppError(404, 'NOT_FOUND', 'Profile not found');
     }
+  },
+
+  /** Logo and cover. New files must be ones this user uploaded into their own folder; null clears the image. */
+  async updateStore(userId: string, patch: { logoUrl?: string | null | undefined; bannerUrl?: string | null | undefined }): Promise<Business> {
+    const current = await authRepository.getBusinessByOwner(userId);
+    if (!current) throw notFound('You do not have a store yet');
+    if (current.status === 'banned') throw forbidden('This store is banned');
+    const bad = [patch.logoUrl, patch.bannerUrl].filter((u): u is string => typeof u === 'string' && !isOwnMediaUrl(u, config.SUPABASE_URL, userId, BUSINESS_MEDIA_BUCKET));
+    if (bad.length) throw badRequest('Images must be uploaded through Quvex', { urls: bad });
+    const business = await authRepository.updateBusinessMedia(userId, patch);
+    if (!business) throw notFound('You do not have a store yet');
+    return business;
   },
 };

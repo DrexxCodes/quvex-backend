@@ -27,4 +27,11 @@ describe('media URL guard', () => {
     expect(objectPathFromUrl(url(me, 'a%20b.webp'), base)).toBe(`${me}/a b.webp`);
     expect(objectPathFromUrl('https://evil.example/x.webp', base)).toBeNull();
   });
+
+  it('checks the business-media bucket when asked, and keeps the buckets apart', () => {
+    const biz = `${base}/storage/v1/object/public/business-media/${me}/cover.webp`;
+    expect(isOwnMediaUrl(biz, base, me, 'business-media')).toBe(true);
+    expect(isOwnMediaUrl(biz, base, me)).toBe(false);
+    expect(isOwnMediaUrl(biz.replace(me, other), base, me, 'business-media')).toBe(false);
+  });
 });

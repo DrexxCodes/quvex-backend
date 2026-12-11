@@ -29,13 +29,13 @@ const refundView = z.object({
 export { refundView };
 
 export const orderSummary = z.object({
-  id: z.uuid(), orderNumber: z.string(), status: z.string(), storeName: z.string(), storeBadge: z.enum(['student', 'merchant', 'lodge_agent', 'alumni']).nullable(), totalKobo: z.number().int(), refundedKobo: z.number().int(),
+  id: z.uuid(), orderNumber: z.string(), checkoutId: z.uuid(), checkoutNumber: z.string(), status: z.string(), storeName: z.string(), storeBadge: z.enum(['student', 'merchant', 'lodge_agent', 'alumni']).nullable(), totalKobo: z.number().int(), refundedKobo: z.number().int(),
   itemCount: z.number().int(), firstItem: z.string().nullable(), firstCover: z.string().nullable(), openRefunds: z.number().int(), createdAt: z.string(),
   buyerEmail: z.string().optional(), contactName: z.string().optional(),
 });
 
 export const orderDetail = z.object({
-  id: z.uuid(), orderNumber: z.string(), checkoutId: z.uuid(), status: z.string(), storeName: z.string(), storeBadge: z.enum(['student', 'merchant', 'lodge_agent', 'alumni']).nullable(),
+  id: z.uuid(), orderNumber: z.string(), checkoutId: z.uuid(), checkoutNumber: z.string(), status: z.string(), storeName: z.string(), storeBadge: z.enum(['student', 'merchant', 'lodge_agent', 'alumni']).nullable(),
   subtotalKobo: z.number().int(), serviceFeeKobo: z.number().int(), totalKobo: z.number().int(), refundedKobo: z.number().int(),
   trackingNote: z.string().nullable(), createdAt: z.string(), paidAt: z.string().nullable(), shippedAt: z.string().nullable(), deliveredAt: z.string().nullable(), completedAt: z.string().nullable(),
   contact: z.object({ name: z.string(), email: z.string(), phone: z.string() }),

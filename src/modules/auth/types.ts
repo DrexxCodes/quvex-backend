@@ -2,12 +2,22 @@ export type Role = 'user' | 'seller' | 'admin';
 export type BusinessStatus = 'pending' | 'active' | 'suspended' | 'banned';
 export type BusinessKind = 'merchant' | 'lodge_agent' | 'student';
 
+/** What an admin may do. Super admins (made by the make-admin script) hold every scope; `scopes` is already expanded for them. */
+export interface AdminAccess {
+  isSuper: boolean;
+  /** false = switched off by a teammate with access to Teams: the account stays, the admin area is locked. */
+  active: boolean;
+  scopes: string[];
+}
+
 /** What every authenticated request carries. Loaded fresh from the database on each request, so a ban or role change applies immediately. */
 export interface AuthContext {
   userId: string;
   email: string;
   role: Role;
   business: { id: string; status: BusinessStatus } | null;
+  /** Only set for admins. A missing value on an admin means no access. */
+  admin?: AdminAccess | null;
 }
 
 export interface Profile {

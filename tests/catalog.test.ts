@@ -12,7 +12,7 @@ const ID2 = '22222222-2222-4222-8222-222222222222';
 const contexts: Record<string, AuthContext> = {
   'tok-user': { userId: 'u1', email: 'u@x.com', role: 'user', business: null },
   'tok-seller': { userId: 's1', email: 's@x.com', role: 'seller', business: { id: 'b1', status: 'active' } },
-  'tok-admin': { userId: 'a1', email: 'a@x.com', role: 'admin', business: null },
+  'tok-admin': { userId: 'a1', email: 'a@x.com', role: 'admin', business: null, admin: { isSuper: true, active: true, scopes: [] } },
 };
 
 const category: Category = {
@@ -109,7 +109,7 @@ describe('catalog http', () => {
     it('returns a cursor only when more rows exist and the cursor works for the same sort only', async () => {
       const row = (n: number) => ({
         id: `00000000-0000-4000-8000-00000000000${n}`, title: `Item ${n}`, price_kobo: '500000', compare_at_price_kobo: null, cover_url: null,
-        condition: 'new', in_stock: true, store_name: 'S', username: 's', logo_url: null, cursor_value: '500000',
+        condition: 'new', in_stock: true, needs_options: false, store_name: 'S', username: 's', logo_url: null, cursor_value: '500000',
       });
       repo.listProducts.mockResolvedValue({ rows: [row(1), row(2)], hasMore: true });
       const first = (await call('GET', '/catalog/products?sort=price_asc&limit=2')).json();

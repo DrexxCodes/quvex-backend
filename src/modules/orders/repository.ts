@@ -7,6 +7,8 @@ export interface OrderRow {
   id: string;
   order_number: string;
   checkout_id: string;
+  /** The buyer's one Order ID for the whole purchase (every seller's order in it shares this). */
+  checkout_number: string;
   business_id: string;
   store_name: string;
   store_badge: 'student' | 'merchant' | 'lodge_agent' | 'alumni' | null;
@@ -66,7 +68,7 @@ export interface OrderEventRow {
 }
 
 const SELECT = `
-  select o.id, o.order_number, o.checkout_id, o.business_id, b.store_name, b.badge as store_badge, o.buyer_id, o.buyer_email::text as buyer_email, o.status::text as status,
+  select o.id, o.order_number, o.checkout_id, c.checkout_number, o.business_id, b.store_name, b.badge as store_badge, o.buyer_id, o.buyer_email::text as buyer_email, o.status::text as status,
          o.subtotal_kobo::text as subtotal_kobo, o.platform_fee_kobo::text as platform_fee_kobo, o.service_fee_kobo::text as service_fee_kobo,
          o.total_kobo::text as total_kobo, o.refunded_kobo::text as refunded_kobo, o.fee_mode, o.tracking_note, o.cancel_reason,
          o.paid_at, o.processing_at, o.shipped_at, o.delivered_at, o.completed_at, o.cancelled_at, o.created_at, o.created_at::text as created_at_text,

@@ -108,8 +108,12 @@ export interface JobHandle {
 /** Starts the sweeps. Called from server.ts only, never from buildApp, so tests and scripts stay quiet. */
 export function startJobs(log: FastifyBaseLogger): JobHandle {
   const timers: NodeJS.Timeout[] = [];
+  // One sweep at a time per process. Each sweep holds a pooled connection for its advisory lock while its own
+  // queries need more, so ten sweeps firing together used to take most of the pool (and the pooler's 15 client limit).
+  let queue: Promise<unknown> = Promise.resolve();
+  const waiting = new Set<string>();
   const every = (name: string, key: number, ms: number, job: () => Promise<unknown>) => {
-    const tick = async () => {
+    const run = async () => {
       try {
         const out = await withLock(key, job);
         if (typeof out === 'number' && out > 0) log.info({ job: name, count: out }, 'job done');
@@ -117,7 +121,15 @@ export function startJobs(log: FastifyBaseLogger): JobHandle {
         log.error({ err, job: name }, 'job failed');
       }
     };
-    const t = setInterval(() => void tick(), ms);
+    const tick = () => {
+      if (waiting.has(name)) return; // the last run of this sweep has not started yet
+      waiting.add(name);
+      queue = queue.then(() => {
+        waiting.delete(name);
+        return run();
+      });
+    };
+    const t = setInterval(tick, ms);
     t.unref();
     timers.push(t);
   };

@@ -325,12 +325,12 @@ export const productsRepository = {
   },
 
   /** Whole-product save. `validate` runs against the locked current row and may veto the write by throwing. */
-  async update(ctx: SellerContext, id: string, input: ProductInput, title: string, validate: (current: SellerProduct) => void): Promise<WriteResult> {
+  async update(ctx: SellerContext, id: string, input: ProductInput, title: string, validate: (current: SellerProduct) => void | Promise<void>): Promise<WriteResult> {
     try {
       return await inTransaction(async (client) => {
         const before = await loadProduct(client, ctx.businessId, id, true);
         if (!before) return { ok: false as const, reason: 'not_found' as const };
-        validate(before);
+        await validate(before);
 
         const set = buildSet({ ...input, title }, PRODUCT_COLUMNS);
         if (set) await client.query(`update public.products set ${set.sql} where id = $${set.values.length + 1}`, [...set.values, id]);

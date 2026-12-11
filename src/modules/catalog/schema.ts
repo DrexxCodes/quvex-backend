@@ -67,6 +67,7 @@ export const productCardSchema = z.object({
   coverUrl: z.string().nullable(),
   condition: conditionSchema,
   inStock: z.boolean(),
+  needsOptions: z.boolean(),
   seller: z.object({ username: z.string(), storeName: z.string(), logoUrl: z.string().nullable() }),
 });
 

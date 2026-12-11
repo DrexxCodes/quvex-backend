@@ -12,7 +12,7 @@ const contexts: Record<string, AuthContext> = {
   'tok-user': { userId: 'u1', email: 'u@x.com', role: 'user', business: null },
   'tok-seller': { userId: 's1', email: 's@x.com', role: 'seller', business: { id: 'b1', status: 'active' } },
   'tok-banned': { userId: 's2', email: 'b@x.com', role: 'seller', business: { id: 'b2', status: 'banned' } },
-  'tok-admin': { userId: 'a1', email: 'a@x.com', role: 'admin', business: null },
+  'tok-admin': { userId: 'a1', email: 'a@x.com', role: 'admin', business: null, admin: { isSuper: true, active: true, scopes: [] } },
 };
 
 const m = vi.hoisted(() => ({

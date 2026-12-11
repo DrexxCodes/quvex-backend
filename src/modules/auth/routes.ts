@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { authController } from './controller.js';
-import { businessSchema, errorResponse, meResponse, onboardBody, updateMeBody, usernameQuery, usernameResponse } from './schema.js';
+import { businessSchema, errorResponse, meResponse, onboardBody, updateMeBody, updateStoreBody, usernameQuery, usernameResponse } from './schema.js';
 
 export default async function authRoutes(app: FastifyInstance) {
   const r = app.withTypeProvider<ZodTypeProvider>();
@@ -42,5 +42,18 @@ export default async function authRoutes(app: FastifyInstance) {
       response: { 201: z.object({ business: businessSchema }), 400: errorResponse, 401: errorResponse, 403: errorResponse, 409: errorResponse },
     },
     handler: authController.onboardSeller,
+  });
+
+  r.patch('/auth/seller/store', {
+    preValidation: app.requireAuth,
+    config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+    schema: {
+      tags: ['auth'],
+      summary: 'Change the store logo or cover (files must be in your own folder of business-media)',
+      ...secured,
+      body: updateStoreBody,
+      response: { 200: z.object({ business: businessSchema }), 400: errorResponse, 401: errorResponse, 403: errorResponse, 404: errorResponse },
+    },
+    handler: authController.updateStore,
   });
 }

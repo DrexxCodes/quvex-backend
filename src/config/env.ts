@@ -38,6 +38,8 @@ const schema = z
     SUPABASE_ANON_KEY: optionalString,
     SUPABASE_SERVICE_ROLE_KEY: optionalString,
     DATABASE_URL: optionalString,
+    /** Max Postgres connections this process opens. Supabase's session pooler allows 15 in total across every running copy of the API. */
+    DB_POOL_MAX: z.preprocess(emptyToUndefined, z.coerce.number().int().min(2).max(50).default(5)),
 
     SECRET_ENCRYPTION_KEY: optionalString,
 

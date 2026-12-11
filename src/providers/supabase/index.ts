@@ -17,11 +17,21 @@ export function supabaseAdmin(): SupabaseClient {
 
 /** Shared Postgres pool for SQL functions (atomic stock, ledger, wallet calendar). */
 export function db(): pg.Pool {
-  pool ??= new pg.Pool({
-    connectionString: config.DATABASE_URL,
-    max: 10,
-    ssl: pgSsl(config.DATABASE_URL!),
-  });
+  if (!pool) {
+    pool = new pg.Pool({
+      connectionString: config.DATABASE_URL,
+      // Supabase's session pooler allows 15 clients in total (pool_size), shared by every copy of the API
+      // (local dev, Render, scripts). Stay well under it; extra queries wait in line instead of failing.
+      max: config.DB_POOL_MAX,
+      // give idle connections back to the pooler quickly so a restarted or second instance can use them
+      idleTimeoutMillis: 10_000,
+      // wait in line for a free connection, but never forever
+      connectionTimeoutMillis: 20_000,
+      ssl: pgSsl(config.DATABASE_URL!),
+    });
+    // an idle client dropped by the pooler must not crash the process
+    pool.on('error', (err) => console.error('[db] idle client error:', err.message));
+  }
   return pool;
 }
 

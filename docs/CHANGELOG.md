@@ -1,5 +1,54 @@
 # Changelog
 
+## Fix: one Order ID per purchase, cart emptied on payment, card data (11 Dec 2026)
+
+**Added**
+- `sql/042_checkout_numbers.sql` (run `db:deploy`): every checkout gets a human **Order ID** (`QV-` + 8 characters, unique across checkouts and orders; existing checkouts are back-filled). A purchase from several sellers is still one payment and one checkout, with one order per seller to fulfil, but they now all carry the same Order ID.
+- Orders API: `checkoutNumber` on every order, and `checkoutId` on list rows, so the buyer's history can group a purchase.
+- Catalogue cards: `needsOptions` (true when a required option such as size or colour must be chosen), so a card can tell "add to cart" from "choose options".
+
+**Fixed**
+- Paying now empties the buyer's saved cart in the same transaction that marks the checkout paid, so it no longer depends on the buyer returning from Paystack and a stale copy cannot be merged back at the next login.
+
+**Notes**
+- Webhook: `POST {API_URL}/webhooks/paystack`. It was already idempotent (signature checked, event stored under the hash of its body, a repeat answers 200 and does nothing, and fulfilment locks the checkout row and returns "already" the second time). No change needed.
+- `docs/openapi.json` is generated: run the generate script to refresh it.
+
+## Fix: product save could hang (11 Dec 2026)
+
+**Fixed**
+- `PUT /seller/products/:id`: the update's validation step (archived and live-product checks, category check) is async but was not awaited. A failure inside it became an unhandled rejection, so the request could be left without any answer and the validation never actually blocked the write. It is now awaited inside the transaction, so a bad category answers 400, a live product that is no longer complete answers 422, and an archived product answers 409.
+
+## Stage 11: Referrals, Teams and scopes (11 Dec 2026)
+
+**Added: referrals**
+- `sql/041_referrals.sql`: `referral_codes` (one per person, `qvx-` + 6 lowercase letters or digits, e.g. `qvx-a93c4d`, with a `uses` counter), `referrals` (one row per referred person), `referral_stats` (all-time total per person), `referral_daily` (signups per person per Africa/Lagos day, for the last-7-days graph). Functions `referral_attach`, `referral_count`, `referral_claim`.
+- A signup carrying `ref` in its metadata is attached by a trigger on `profiles` and **counted once the email is confirmed** (Google sign-ins count at once). Counting is a single transaction: total, daily row and code uses move together, and the conditional update means two callers can never count the same person twice. A wrong code never blocks a signup.
+- `modules/referrals`: `GET /referrals/me`, `POST /referrals/me/code` (idempotent), public `GET /referrals/check?code=`, `POST /referrals/claim` (for Google: only for an account under a day old with no referrer). Admin: `GET /admin/referrals` (20 at a time, keyset), `GET /admin/referrals/:id` (owner, all-time total, last 7 days), `GET /admin/referrals/:id/signups` (20 at a time, counted or pending).
+
+**Added: Teams and scopes**
+- `sql/040_admin_team.sql`: `admin_members` (super flag, active flag, who added them) and `admin_scopes`. A trigger keeps members in step with `profiles.role`. Admins that existed before become super admins (they were all made by the script).
+- `modules/iam`: scope catalogue (`scopes.ts`, 32 scopes: one `view` per admin page plus one per action), route policy table (`route-scopes.ts`), `GET /iam/me` (scopes + catalogue, for the layout), Teams routes `GET|POST /admin/team`, `PATCH|DELETE /admin/team/:userId`.
+- `plugins/scopes.ts`: one hook enforces the table on every `/admin` request (401 guest, 403 without the scope, inactive admins locked out), and the server **refuses to start** if an `/admin` route has no scope.
+- `authRepository.loadContext` reads the scopes with the role on every request, so switching a scope or an admin off applies on the next call. `AuthContext.admin` carries `isSuper`, `active`, `scopes`.
+- Rules: only a super admin adds or removes admins; super admins cannot be edited from the app; nobody edits their own access; a teammate with `team.manage` can only grant or revoke scopes they hold. Granting an action grants its View; revoking View revokes its actions. Every change is audited (`team.add`, `team.update`, `team.remove`) in the same transaction.
+- `pnpm make-admin` now makes a **super admin**.
+
+**Changed**
+- Test stubs for admins carry `admin: { isSuper: true, ... }`; the auth stub gained `email_confirmed_at`.
+- 41 new tests (`stage11-units`, `stage11-http`, `stage11.db`); 660 in total.
+
+**Decisions to confirm**
+- A referral counts when the email is confirmed, not at form submit, so fake addresses do not inflate numbers.
+- One code per person; generating again returns the same one.
+- Adding an admin needs an existing buyer account (store owners cannot join).
+- Reading Settings needs `settings.view`; the Paystack card needs `paystack.view` (separate scopes).
+
+## Store logo and cover endpoint (10 Dec 2026)
+
+- `PATCH /auth/seller/store` body `{ logoUrl?, bannerUrl? }` (null clears). Seller only, not for banned stores, rate limited 20/min. Files must be in the caller's own folder of the `business-media` bucket (same guard as product media, now bucket-aware: `isOwnMediaUrl(url, supabaseUrl, userId, bucket?)`).
+- Test added in `tests/media-guard.test.ts`. No migration.
+
 ## Stage 10: Moderation and notifications (10 Dec 2026)
 
 **Added**

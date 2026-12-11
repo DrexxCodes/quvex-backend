@@ -11,7 +11,7 @@ const ID = '11111111-1111-4111-8111-111111111111';
 const contexts: Record<string, AuthContext> = {
   'tok-user': { userId: 'u1', email: 'u@x.com', role: 'user', business: null },
   'tok-seller': { userId: 's1', email: 's@x.com', role: 'seller', business: { id: 'b1', status: 'active' } },
-  'tok-admin': { userId: 'a1', email: 'a@x.com', role: 'admin', business: null },
+  'tok-admin': { userId: 'a1', email: 'a@x.com', role: 'admin', business: null, admin: { isSuper: true, active: true, scopes: [] } },
 };
 const m = vi.hoisted(() => ({
   notifications: { list: vi.fn(), unread: vi.fn(), markRead: vi.fn(), registerDevice: vi.fn(), removeDevice: vi.fn(), dispatch: vi.fn() },

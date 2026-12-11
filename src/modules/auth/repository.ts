@@ -1,4 +1,5 @@
 import { db } from '../../providers/supabase/index.js';
+import { ALL_SCOPES } from '../iam/scopes.js';
 import type { AuthContext, Business, BusinessKind, OnboardInput, Profile, Role } from './types.js';
 import type { BusinessStatus } from './types.js';
 
@@ -8,6 +9,9 @@ interface ContextRow {
   role: Role;
   business_id: string | null;
   business_status: BusinessStatus | null;
+  is_super: boolean | null;
+  member_active: boolean | null;
+  scopes: string[] | null;
 }
 
 const BUSINESS_COLUMNS = `id, owner_id, store_name, username::text as username, kind, status, status_reason, suspended_until, block_publishing,
@@ -55,20 +59,30 @@ export const authRepository = {
   /** One round trip: role plus business status for the guard. */
   async loadContext(userId: string): Promise<AuthContext | null> {
     const { rows } = await db().query<ContextRow>(
-      `select p.id as user_id, p.email::text as email, p.role, b.id as business_id, b.status as business_status
+      `select p.id as user_id, p.email::text as email, p.role, b.id as business_id, b.status as business_status,
+              m.is_super, m.active as member_active,
+              case when p.role = 'admin' then (select coalesce(array_agg(s.scope order by s.scope), '{}') from public.admin_scopes s where s.user_id = p.id) end as scopes
          from public.profiles p
          left join public.businesses b on b.owner_id = p.id
+         left join public.admin_members m on m.user_id = p.id
         where p.id = $1`,
       [userId],
     );
     const r = rows[0];
     if (!r) return null;
-    return {
+    const ctx: AuthContext = {
       userId: r.user_id,
       email: r.email,
       role: r.role,
       business: r.business_id && r.business_status ? { id: r.business_id, status: r.business_status } : null,
     };
+    if (r.role === 'admin') {
+      const isSuper = r.is_super === true;
+      const active = r.member_active !== false && r.member_active !== null;
+      // Every request reads this fresh, so switching a scope off (or an admin off) applies on their very next call.
+      ctx.admin = { isSuper, active, scopes: !active ? [] : isSuper ? [...ALL_SCOPES] : (r.scopes ?? []) };
+    }
+    return ctx;
   },
 
   async getProfile(userId: string): Promise<Profile | null> {
@@ -93,6 +107,18 @@ export const authRepository = {
 
   async getBusinessByOwner(userId: string): Promise<Business | null> {
     const { rows } = await db().query<BusinessRow>(`select ${BUSINESS_COLUMNS} from public.businesses where owner_id = $1`, [userId]);
+    return rows[0] ? toBusiness(rows[0]) : null;
+  },
+
+  async updateBusinessMedia(userId: string, patch: { logoUrl?: string | null | undefined; bannerUrl?: string | null | undefined }): Promise<Business | null> {
+    const { rows } = await db().query<BusinessRow>(
+      `update public.businesses
+          set logo_url   = case when $2::boolean then $3 else logo_url end,
+              banner_url = case when $4::boolean then $5 else banner_url end
+        where owner_id = $1
+        returning ${BUSINESS_COLUMNS}`,
+      [userId, patch.logoUrl !== undefined, patch.logoUrl ?? null, patch.bannerUrl !== undefined, patch.bannerUrl ?? null],
+    );
     return rows[0] ? toBusiness(rows[0]) : null;
   },
 

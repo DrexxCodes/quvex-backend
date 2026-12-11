@@ -6,6 +6,7 @@ import catalogRoutes from './catalog/routes.js';
 import cartRoutes from './cart/routes.js';
 import checkoutRoutes from './checkout/routes.js';
 import healthRoutes from './health/routes.js';
+import iamRoutes from './iam/routes.js';
 import escrowRoutes from './escrow/routes.js';
 import inventoryRoutes from './inventory/routes.js';
 import adminLodgesRoutes from './lodges/admin.routes.js';
@@ -20,6 +21,7 @@ import paymentsRoutes from './payments/routes.js';
 import adminProductsRoutes from './products/admin.routes.js';
 import productsRoutes from './products/routes.js';
 import refundsRoutes from './refunds/routes.js';
+import referralsRoutes from './referrals/routes.js';
 import sellersRoutes from './sellers/routes.js';
 import settingsRoutes from './settings/routes.js';
 import walletRoutes from './wallet/routes.js';
@@ -56,5 +58,7 @@ export async function registerModules(app: FastifyInstance) {
   await app.register(escrowRoutes);
   await app.register(moderationRoutes);
   await app.register(notificationsRoutes);
+  await app.register(iamRoutes);
+  await app.register(referralsRoutes);
   await app.register(webhooksRoutes);
 }

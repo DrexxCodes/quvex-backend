@@ -209,7 +209,7 @@ export const checkoutRepository = {
     const client = await db().connect();
     try {
       await client.query('begin');
-      const c = await client.query<{ status: string; cancel_reason: string | null }>('select status, cancel_reason from public.checkouts where id = $1 for update', [checkoutId]);
+      const c = await client.query<{ status: string; cancel_reason: string | null; buyer_id: string | null }>('select status, cancel_reason, buyer_id from public.checkouts where id = $1 for update', [checkoutId]);
       const row = c.rows[0];
       if (!row) {
         await client.query('rollback');
@@ -236,6 +236,11 @@ export const checkoutRepository = {
         await client.query(`insert into public.order_events (order_id, kind, message, actor_role) values ($1, 'paid', 'Payment received', 'system')`, [o.id]);
         // Stage 6: the seller's money enters the ledger in the same transaction as the payment, so it can never be paid without being booked.
         await client.query('select public.post_order_sale($1)', [o.id]);
+      }
+      // The purchase is done, so the buyer's saved cart is emptied in the same transaction. It no longer depends on the buyer
+      // coming back to the return page (they may close the Paystack tab), and an old copy can never be merged back at the next login.
+      if (row.buyer_id) {
+        await client.query('delete from public.cart_items where cart_id in (select id from public.carts where user_id = $1)', [row.buyer_id]);
       }
       await client.query('commit');
       return 'paid';

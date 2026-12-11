@@ -71,6 +71,14 @@ export const onboardBody = z.object({
   logoUrl: z.url().optional(),
 });
 
+/** Store look: logo and cover. `null` clears it (the app then shows the generated logo or the default cover). */
+export const updateStoreBody = z
+  .object({
+    logoUrl: z.url().max(500).nullable().optional(),
+    bannerUrl: z.url().max(500).nullable().optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
+
 export const errorResponse = z.object({
   error: z.object({ code: z.string(), message: z.string(), details: z.unknown().optional(), requestId: z.string().optional() }),
 });
