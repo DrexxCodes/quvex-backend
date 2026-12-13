@@ -42,12 +42,12 @@ export const banBody = z.object({ reason }).strict();
 // ----------------------------------------------------------------------------------------------- reports
 export const reportsQuery = z.object({
   status: z.enum(['open', 'dismissed', 'actioned', 'all']).default('open'),
-  targetType: z.enum(['roommate_post', 'lodge', 'product', 'seller']).optional(),
+  targetType: z.enum(['roommate_post', 'lodge', 'product', 'seller', 'chat_user', 'chat_room']).optional(),
   ...page,
 });
 export const reportRow = z.object({
   id: z.uuid(),
-  targetType: z.enum(['roommate_post', 'lodge', 'product', 'seller']),
+  targetType: z.enum(['roommate_post', 'lodge', 'product', 'seller', 'chat_user', 'chat_room']),
   targetId: z.uuid(),
   /** What the reported thing is called, and its state now. Null when it has been deleted. */
   targetLabel: z.string().nullable(),

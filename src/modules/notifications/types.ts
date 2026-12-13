@@ -33,3 +33,20 @@ export type Outcome =
   | { status: 'sent' }
   | { status: 'skipped'; note?: string }
   | { status: 'retry'; error: string; transient: boolean };
+
+/** One admin message, as the history list shows it. */
+export interface BroadcastView {
+  id: string;
+  audience: 'user' | 'buyers' | 'sellers' | 'staff' | 'all';
+  targetEmail: string | null;
+  title: string;
+  body: string;
+  link: string | null;
+  inApp: boolean;
+  recipients: number;
+  pushDevices: number;
+  pushSent: number;
+  pushError: string | null;
+  sentByEmail: string | null;
+  createdAt: string;
+}

@@ -3,6 +3,7 @@ import type { App } from 'firebase-admin/app';
 import { getMessaging } from 'firebase-admin/messaging';
 import type { Messaging, MulticastMessage } from 'firebase-admin/messaging';
 import { config } from '../../config/index.js';
+import { absoluteLink } from '../../lib/link.js';
 
 /** Env files and hosts often store the key with literal "\n" (and sometimes wrapping quotes). Restore real newlines. */
 export function normalizePrivateKey(raw: string): string {
@@ -67,9 +68,25 @@ export function firebaseTransport(): PushTransport | null {
   };
 }
 
-/** A token that will never work again: the app was uninstalled, the user revoked permission, or the token was mangled. Delete it. */
-const DEAD_TOKEN_CODES = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument', 'messaging/mismatched-credential']);
+/**
+ * A token that will never work again: the app was uninstalled, the user revoked permission, or the token was mangled. Delete it.
+ * Only these two. Anything else (a payload FCM refuses, a Firebase project that does not match, a bad server key) says nothing about the
+ * token, so it is reported as a failure and the devices stay: deleting them would hide the real problem and empty the collection.
+ */
+const DEAD_TOKEN_CODES = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token']);
 export const isDeadToken = (code: string | undefined): boolean => Boolean(code && DEAD_TOKEN_CODES.has(code));
+
+/** Errors that retrying cannot fix: the server's Firebase settings or the message itself are wrong. */
+const SETUP_HINTS: Record<string, string> = {
+  'messaging/mismatched-credential': "the server's Firebase project is not the one the web app uses (check FIREBASE_* on the server against NEXT_PUBLIC_FIREBASE_* on the site)",
+  'messaging/third-party-auth-error': 'the web push certificate (VAPID key) does not belong to this Firebase project',
+  'messaging/authentication-error': "the server's Firebase service account was rejected (check FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY)",
+  'messaging/invalid-argument': 'FCM refused the message itself',
+  'messaging/invalid-payload': 'FCM refused the message itself',
+  'messaging/sender-id-mismatch': "the token belongs to another Firebase project's sender id",
+  'app/invalid-credential': "the server's Firebase credentials are not valid",
+};
+export const setupHint = (code: string | undefined): string | undefined => (code ? SETUP_HINTS[code] : undefined);
 
 export class PushError extends Error {
   constructor(
@@ -89,8 +106,6 @@ export interface PushOutcome {
 }
 
 const CHUNK = 500;
-/** FCM refuses a `link` that is not https, so a local http URL is left out and the service worker uses the data path instead. */
-const absolute = (link: string | null | undefined) => (link && config.APP_URL.startsWith('https://') ? `${config.APP_URL.replace(/\/$/, '')}${link}` : undefined);
 
 export const push = {
   /**
@@ -100,33 +115,36 @@ export const push = {
   async send(tokens: string[], msg: PushMessage, transport: PushTransport | null = firebaseTransport()): Promise<PushOutcome> {
     if (!transport) throw new PushError('Push is not configured', false);
     if (!tokens.length) return { sent: 0, dead: [] };
-    const link = absolute(msg.link);
+    const link = absoluteLink(msg.link ?? '/notifications', config.APP_URL)!;
     const message: Omit<MulticastMessage, 'tokens'> = {
       notification: { title: msg.title.slice(0, 120), body: msg.body.slice(0, 240) },
-      data: { link: msg.link ?? '/', ...(msg.tag ? { tag: msg.tag } : {}) },
-      webpush: { ...(link ? { fcmOptions: { link } } : {}), notification: { icon: '/icons/icon-192.png', ...(msg.tag ? { tag: msg.tag } : {}) } },
+      // the service worker reads title, body and `link` from here; `link` is a full address so it opens the right page from any origin
+      data: { link, ...(msg.tag ? { tag: msg.tag } : {}) },
+      webpush: { headers: { Urgency: 'high', TTL: '86400' }, notification: { icon: '/icons/icon-192.png', ...(msg.tag ? { tag: msg.tag } : {}) } },
       android: { priority: 'high' },
     };
 
     let sent = 0;
     let transientFailure = false;
+    let setupFailure: string | undefined;
     const dead: string[] = [];
     for (let i = 0; i < tokens.length; i += CHUNK) {
       const chunk = tokens.slice(i, i + CHUNK);
       let results: TokenResult[];
       try {
         results = await transport.multicast(chunk, message);
-      } catch (err) {
+      } catch {
         transientFailure = true;
-        void err;
         continue;
       }
       results.forEach((r, idx) => {
         if (r.success) sent += 1;
         else if (isDeadToken(r.errorCode)) dead.push(chunk[idx]!);
+        else if (setupHint(r.errorCode)) setupFailure ??= r.errorCode;
         else transientFailure = true;
       });
     }
+    if (sent === 0 && setupFailure) throw new PushError(`Push rejected (${setupFailure}): ${setupHint(setupFailure)}`, false);
     if (sent === 0 && transientFailure) throw new PushError('Firebase could not deliver the notification right now', true);
     return { sent, dead };
   },

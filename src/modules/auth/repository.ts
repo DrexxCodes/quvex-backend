@@ -12,6 +12,7 @@ interface ContextRow {
   is_super: boolean | null;
   member_active: boolean | null;
   scopes: string[] | null;
+  disabled_at: Date | null;
 }
 
 const BUSINESS_COLUMNS = `id, owner_id, store_name, username::text as username, kind, status, status_reason, suspended_until, block_publishing,
@@ -59,7 +60,7 @@ export const authRepository = {
   /** One round trip: role plus business status for the guard. */
   async loadContext(userId: string): Promise<AuthContext | null> {
     const { rows } = await db().query<ContextRow>(
-      `select p.id as user_id, p.email::text as email, p.role, b.id as business_id, b.status as business_status,
+      `select p.id as user_id, p.email::text as email, p.role, p.disabled_at, b.id as business_id, b.status as business_status,
               m.is_super, m.active as member_active,
               case when p.role = 'admin' then (select coalesce(array_agg(s.scope order by s.scope), '{}') from public.admin_scopes s where s.user_id = p.id) end as scopes
          from public.profiles p
@@ -70,6 +71,8 @@ export const authRepository = {
     );
     const r = rows[0];
     if (!r) return null;
+    // an admin switched this account off: from the next request on, they are a guest
+    if (r.disabled_at) return null;
     const ctx: AuthContext = {
       userId: r.user_id,
       email: r.email,

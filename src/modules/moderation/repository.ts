@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { db } from '../../providers/supabase/index.js';
 import { auditRepository, type AuditEntry } from '../audit/repository.js';
+import { chatRepository } from '../chat/repository.js';
 import { notificationsRepository } from '../notifications/repository.js';
 import type { BusinessStatus, TargetType } from './types.js';
 
@@ -154,6 +155,8 @@ export const moderationRepository = {
              union all select 'lodge', l.id, l.title, l.status, b.store_name from public.lodge_listings l join public.businesses b on b.id = l.business_id
              union all select 'roommate_post', m.id, coalesce(m.ref, '') || ' ' || m.apartment_area, m.status, coalesce(pr.full_name, pr.email::text) from public.roommate_posts m join public.profiles pr on pr.id = m.author_id
              union all select 'seller', s.id, s.store_name, s.status::text, s.username::text from public.businesses s
+             union all select 'chat_user', u.id, coalesce(sb.store_name, nullif(btrim(u.full_name), ''), u.email::text), case when u.disabled_at is null then 'active' else 'switched off' end, u.email::text from public.profiles u left join public.businesses sb on sb.owner_id = u.id
+             union all select 'chat_room', cr.id, cr.name, cr.status, 'Chat room' from public.chat_conversations cr where cr.kind = 'group'
            ) x where x.kind = r.target_type and x.id = r.target_id) t on true
         ${where.length ? `where ${where.join(' and ')}` : ''} order by r.created_at desc, r.id desc limit $${params.length}`,
       params,
@@ -201,7 +204,11 @@ export const moderationRepository = {
           );
           if (r[0]) { tookDown = true; owner = { userId: r[0].author_id, title: r[0].ref ?? 'your post', what: 'roommate post' }; }
         }
-        // a seller report is only marked: suspending or banning a store is its own, deliberate step on the Businesses screen
+        else if (rep.target_type === 'chat_room') {
+          // the room is closed: nobody can write in it or join it. Its people are not told by name who reported.
+          tookDown = await chatRepository.closeRoom(rep.target_id, c);
+        }
+        // a seller or chat_user report is only marked: suspending or banning a store is its own, deliberate step on the Businesses screen
       }
 
       const { rowCount } = await c.query(

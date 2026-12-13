@@ -1,5 +1,50 @@
 # Changelog
 
+## Feature: chat, group rooms, chat reports (12 Dec 2026)
+
+**Added**
+- `modules/chat`: one-to-one chats and group rooms (at most 10 people; enforced in the service and by a database trigger). Open a chat from a product, store, lodge or roommate post with `POST /chat/conversations`; one chat per pair of people whatever they ask about.
+- Messages: `GET/POST /chat/conversations/:id/messages` (older pages by `cursor`, catch-up by `since`; `clientId` makes a resend safe), read marks, mute, unread count.
+- Rooms: create from your own chats (`POST /chat/rooms`), invite code and link (`/chat/join/CODE`), admin add / remove / rename, leave (admin role passes on; an empty room closes). A removed person cannot rejoin. People who join see only what is sent after they join.
+- Attachments: sellers and agents share their own live products, lodges and roommate posts (`GET /chat/catalog`); anyone in the chat opens the details (`GET /chat/attachments/:type/:id`). The side panel (`GET /chat/conversations/:id/members/:memberId/profile`) returns name, bio, logo, cover and the 10 newest live items.
+- Reports: `POST /chat/conversations/:id/report` on a person or a room (reasons include new `off_platform` and `spam`). The last 40 messages are copied next to the report. Admins read them at `GET /admin/reports/:id/chat` (scope `reports.view`). Taking down a reported room closes it.
+- Push: every new message sends FCM to the other members (tag `chat-<id>`, link `/chat/<id>`), muted chats skipped, never fails the send.
+- `sql/045_chat.sql` (run `db:deploy`): tables, member-limit trigger, RLS so members can read their own chats over Supabase Realtime (all writes go through the API). Turn **Realtime** on for `chat_messages` and `chat_members` if your project does not add them automatically.
+- Tests: `chat.db.test.ts`, `chat-http.test.ts`, `chat-rules.test.ts`.
+
+## Feature: admin Users page, account switch-off, 5-device limit (12 Dec 2026)
+
+**Added**
+- `modules/users`: `GET /admin/users?email=` (profile with sign-in facts, referral data, store with counts, first 10 withdrawals, push devices from Firestore), `GET /admin/users/:id/withdrawals` (paged; bank accounts cut to the last four digits in SQL), `POST /admin/users/:id/disable | enable | password-reset`. Scopes `users.view`, `users.disable`, `users.reset`. All changes are audited (`user.disable`, `user.enable`, `user.password_reset`).
+- **Switching an account off**: `profiles.disabled_at` makes `loadContext` return null, so the person is a guest from their next request. The Supabase ban stops new sign-ins and refreshes, and their push devices are removed. Nobody can act on their own account or a super admin; only a super admin can act on another admin.
+- **Password reset**: the link is generated server-side (`generateLink`, recovery) and emailed through the normal mailer. The admin never sees it. It opens the frontend `/auth/confirm`.
+- **5 devices per person**: after a device registers, the response goes back first and `deviceStore.pruneOldest` runs afterwards in the background (one count read normally; documents are fetched only when over the limit). "Oldest" = registered longest ago; a device refreshes its time whenever the app opens with notifications on.
+- `sql/044_user_accounts.sql` (run `db:deploy`): `disabled_at`, `disabled_reason`, and the profile guard now stops a signed-in person clearing them.
+- Tests: `users.test.ts`, plus device-limit cases in `notifications-fcm.test.ts`.
+
+## Fix + feature: push notifications that work, devices in Firestore, admin messages, delete from inbox (12 Dec 2026)
+
+**Fixed (why FCM did not deliver)**
+- `providers/fcm`: `messaging/invalid-argument` and `messaging/mismatched-credential` were treated as "dead token", so a wrong Firebase project or a rejected message silently **deleted every device** and the row was marked "skipped". Only `registration-token-not-registered` and `invalid-registration-token` delete a token now. Setup errors (wrong project, bad service account, wrong VAPID key) are a permanent failure with a readable reason in `push_error` and in the admin history.
+- The push no longer sends `fcmOptions.link` (FCM needs https, so on http it was dropped and the browser SDK's own click handler took over). `data.link` carries the full address and the service worker opens it.
+- Startup logs a warning when `FIREBASE_*` is not set (push used to be skipped without a trace outside prod).
+
+**Added**
+- **Firestore device store** (`modules/notifications/devices.ts`, collection `pushDevices`, doc id = sha256 of the token): token, email, role (`buyer` | `seller` | `admin`), `isStaff` (active admin with at least one scope), platform. Written when notifications are turned on and refreshed on every app start while they are on; **deleted when the user turns notifications off or signs out**. `firestore.rules` denies all client access (the backend uses the Admin SDK). `providers/firestore`.
+- **Admin messages**: `POST /admin/notifications/send` to one person (by email) or buyers / sellers / staff / everyone, with an optional app page or https link and an option to skip the inbox; `GET /admin/notifications/sent` (history, 20 per page); `GET /admin/notifications/status` (Firebase, Firestore and device counts). New scopes `notifications.view` and `notifications.send`; every send is audited (`notifications.send`).
+- **Delete from the inbox**: `DELETE /notifications/:id` and `DELETE /notifications/read`. Rows are hidden (`hidden_at`), not removed, so an email or push still queued is not lost; the purge job removes them after 7 days.
+- `sql/043_admin_notifications.sql` (run `db:deploy`): `hidden_at`, links may be https URLs, `admin_broadcasts`, updated purge.
+- `lib/link.ts`: safe-link rule (app path or plain https; never javascript:, http:, `//host`).
+- Tests: `notifications-fcm.test.ts` (Firestore store against a fake, FCM error handling, links, schemas), `notifications-http.test.ts` (scopes, delete routes).
+
+**Changed**
+- Push devices are read from Firestore (`deviceStore`), not `device_tokens`. The old table and its repository methods are left in place, unused. Users re-register on their next app start; no data migration is needed.
+
+**Notes**
+- Enable **Firestore (Native mode)** in the Firebase project and deploy `firestore.rules`. The service account needs the Cloud Datastore User role.
+- Role and staff status in Firestore refresh when the app next registers the device, so a role change reaches the group filter after that person's next visit.
+- Run `pnpm openapi` to refresh `docs/openapi.json`.
+
 ## Change: Upstash Redis cache, recent products, app-wide rate limit fallback (11 Dec 2026)
 
 **Added**

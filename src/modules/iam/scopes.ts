@@ -62,6 +62,13 @@ export const SCOPES: readonly ScopeDef[] = [
   page('Paystack', 'paystack.view', 'See the Paystack connection'),
   action('Paystack', 'paystack.manage', 'paystack.view', 'Manage keys', 'Test and replace the Paystack keys'),
 
+  page('Users', 'users.view', 'Look up a person: profile, referrals, store, withdrawals and devices'),
+  action('Users', 'users.disable', 'users.view', 'Switch accounts off or on', 'Disable and re-enable accounts'),
+  action('Users', 'users.reset', 'users.view', 'Send password resets', 'Email a person a password reset link'),
+
+  page('Notifications', 'notifications.view', 'See messages sent to users and whether push is working'),
+  action('Notifications', 'notifications.send', 'notifications.view', 'Send', 'Send a notification to a person or a group of users'),
+
   page('Referrals', 'referrals.view', 'See referral codes, signups and numbers'),
 
   page('Teams', 'team.view', 'See teammates and what they can do'),

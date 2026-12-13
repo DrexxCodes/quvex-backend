@@ -3,6 +3,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { unauthorized } from '../../lib/errors.js';
 import type { AuthContext } from '../auth/types.js';
 import { auditQuery, auditResponse, banBody, businessDetailResponse, businessesQuery, businessesResponse, businessResponse, errorResponse, handleReportBody, handleReportResponse, idParams, reportsQuery, reportsResponse, suspendBody } from './schema.js';
+import { evidenceResponse } from '../chat/schema.js';
+import { chatService } from '../chat/service.js';
 import { moderationService as svc } from './service.js';
 
 /** Admin: stores (suspend / ban / restore / approve), the reports queue, and the audit log viewer. Every change is audited in the same transaction. */
@@ -29,6 +31,8 @@ export default async function moderationRoutes(app: FastifyInstance) {
 
   r.get('/admin/reports', { ...adm, schema: { tags: ['admin-moderation'], summary: 'Reports on products, lodges, roommate posts and stores', ...secured, querystring: reportsQuery, response: { 200: reportsResponse, 400: errorResponse, 401: errorResponse, 403: errorResponse } }, handler: async (req) => svc.reports(req.query) });
   r.post('/admin/reports/:id', { ...adm, schema: { tags: ['admin-moderation'], summary: 'Dismiss, or take the thing down (the note is what its owner reads). Closes every open report on the same target', ...secured, params: idParams, body: handleReportBody, response: { 200: handleReportResponse, ...fail } }, handler: async (req) => svc.handleReport(req.params.id, req.body, admin(req)) });
+
+  r.get('/admin/reports/:id/chat', { ...adm, schema: { tags: ['admin-moderation'], summary: 'For a report on a chat person or room: the last messages saved when it was filed', ...secured, params: idParams, response: { 200: evidenceResponse, ...fail } }, handler: async (req) => chatService.evidence(req.params.id) });
 
   r.get('/admin/audit', { ...adm, schema: { tags: ['admin-moderation'], summary: 'The audit log, newest first. Filter by area, entity, actor, dates or text', ...secured, querystring: auditQuery, response: { 200: auditResponse, 400: errorResponse, 401: errorResponse, 403: errorResponse } }, handler: async (req) => svc.audit(req.query) });
 }

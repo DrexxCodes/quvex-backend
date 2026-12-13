@@ -44,7 +44,7 @@ export const notificationsRepository = {
     params.push(opts.limit + 1);
     const { rows } = await db().query<Row>(
       `select id, kind, title, body, link, read_at, created_at, created_at::text as cursor_value
-         from public.notifications where user_id = $1 ${opts.unreadOnly ? 'and read_at is null' : ''} ${cur}
+         from public.notifications where user_id = $1 and hidden_at is null ${opts.unreadOnly ? 'and read_at is null' : ''} ${cur}
         order by created_at desc, id desc limit $${params.length}`,
       params,
     );
@@ -52,16 +52,31 @@ export const notificationsRepository = {
   },
 
   async unreadCount(userId: string): Promise<number> {
-    const { rows } = await db().query<{ n: number }>('select count(*)::int as n from public.notifications where user_id = $1 and read_at is null', [userId]);
+    const { rows } = await db().query<{ n: number }>('select count(*)::int as n from public.notifications where user_id = $1 and read_at is null and hidden_at is null', [userId]);
     return rows[0]?.n ?? 0;
   },
 
   /** Marks some (or all) of MY notifications read. Someone else's ids simply match nothing. */
   async markRead(userId: string, ids: string[] | null): Promise<void> {
-    await db().query('update public.notifications set read_at = now() where user_id = $1 and read_at is null and ($2::uuid[] is null or id = any($2::uuid[]))', [userId, ids]);
+    await db().query('update public.notifications set read_at = now() where user_id = $1 and read_at is null and hidden_at is null and ($2::uuid[] is null or id = any($2::uuid[]))', [userId, ids]);
   },
 
-  // ------------------------------------------------------------------------------------------- devices
+  /**
+   * "Delete" from my inbox: the row is hidden, not removed, so an email or push still waiting to go out is not lost. Someone else's id matches nothing.
+   * Returns how many were hidden.
+   */
+  async hide(userId: string, id: string): Promise<number> {
+    const r = await db().query('update public.notifications set hidden_at = now() where user_id = $1 and id = $2 and hidden_at is null', [userId, id]);
+    return r.rowCount ?? 0;
+  },
+  /** Hides every notification of mine that I have read. */
+  async hideRead(userId: string): Promise<number> {
+    const r = await db().query('update public.notifications set hidden_at = now() where user_id = $1 and read_at is not null and hidden_at is null', [userId]);
+    return r.rowCount ?? 0;
+  },
+
+  // ------------------------------------------------------------------------------------------- devices (legacy)
+  // Push devices moved to Firestore (devices.ts). These stay for the old device_tokens table until it is dropped.
   /** A token belongs to whoever registered it last (a shared phone changes hands). */
   async registerDevice(userId: string, token: string, platform: string, userAgent: string | null): Promise<void> {
     await db().query(

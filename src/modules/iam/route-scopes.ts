@@ -6,6 +6,16 @@
 export const ROUTE_SCOPES: Readonly<Record<string, string>> = {
   'GET /admin/summary': 'overview.view',
 
+  'GET /admin/users': 'users.view',
+  'GET /admin/users/:id/withdrawals': 'users.view',
+  'POST /admin/users/:id/disable': 'users.disable',
+  'POST /admin/users/:id/enable': 'users.disable',
+  'POST /admin/users/:id/password-reset': 'users.reset',
+
+  'GET /admin/notifications/status': 'notifications.view',
+  'GET /admin/notifications/sent': 'notifications.view',
+  'POST /admin/notifications/send': 'notifications.send',
+
   'GET /admin/approvals/products': 'approvals.view',
   'GET /admin/approvals/products/:id': 'approvals.view',
   'POST /admin/approvals/products/:id/approve': 'approvals.decide',
@@ -32,6 +42,7 @@ export const ROUTE_SCOPES: Readonly<Record<string, string>> = {
   'POST /admin/roommates/:id/reject': 'roommates.decide',
 
   'GET /admin/reports': 'reports.view',
+  'GET /admin/reports/:id/chat': 'reports.view',
   'POST /admin/reports/:id': 'reports.decide',
 
   'GET /admin/locations': 'locations.view',
