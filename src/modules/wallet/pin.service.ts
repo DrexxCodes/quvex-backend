@@ -1,11 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import type { FastifyBaseLogger } from 'fastify';
 import { config } from '../../config/index.js';
 import { AppError, conflict, notFound, unprocessable } from '../../lib/errors.js';
 import { hashSecret, normalizeAnswer, sha256Hex, verifySecret } from '../../lib/hash.js';
 import { secretsUnavailable } from '../../lib/crypto.js';
-import { mailer, MailError } from '../../providers/ses/index.js';
 import { auditRepository } from '../audit/repository.js';
+import { notificationsRepository } from '../notifications/repository.js';
 import { settingsService } from '../settings/service.js';
 import { pinRepository as repo } from './pin.repository.js';
 import type { Scope } from './pin.repository.js';
@@ -84,10 +83,11 @@ export const pinService = {
   },
 
   /**
-   * Forgot PIN, step one: all three security answers must match, then a one-time link goes to the account email (step two).
+   * Forgot PIN, step one: all three security answers must match, then a one-time link arrives as a NOTIFICATION (in the app list and as a push to the
+   * seller's devices), not as an email (step two). Only the newest link works and older reset notifications are hidden.
    * Wrong answers have their own counter; 3 in a row block this flow for the lockout period.
    */
-  async requestReset(businessId: string, actor: Actor, answers: Array<{ questionId: string; answer: string }>, log: FastifyBaseLogger): Promise<void> {
+  async requestReset(businessId: string, actor: Actor, answers: Array<{ questionId: string; answer: string }>): Promise<void> {
     const key = pepper();
     const mine = await repo.questionsOf(businessId);
     if (mine.length !== 3) throw unprocessable('SECURITY_NOT_SET', 'No security questions are set up for this store.');
@@ -108,29 +108,30 @@ export const pinService = {
     const token = randomBytes(32).toString('base64url');
     await repo.createResetToken(businessId, sha256Hex(token), RESET_LINK_MINUTES);
     await auditRepository.record({ actorId: actor.id, actorEmail: actor.email, action: 'wallet.reset_requested', entityType: 'business', entityId: businessId });
-    try {
-      await mailer.send(
-        {
-          to: actor.email,
-          subject: 'Reset your Quvex transaction PIN',
-          text: `Open this link within ${RESET_LINK_MINUTES} minutes to choose a new PIN:\n${config.APP_URL}/dashboard/wallet/reset-pin?token=${token}\n\nIf you did not ask for this, ignore this email. Your PIN has not changed.`,
-        },
-        log,
-      );
-    } catch (err) {
-      if (err instanceof MailError) throw new AppError(503, 'EMAIL_FAILED', 'We could not send the reset email right now. Please try again in a few minutes.');
-      throw err;
-    }
+    await repo.hideResetNotifications(actor.id); // only the newest link is shown
+    await notificationsRepository.queue({
+      userId: actor.id,
+      kind: 'pin_reset',
+      title: 'Reset your transaction PIN',
+      body: `Open this to choose a new PIN. It works once and expires in ${RESET_LINK_MINUTES} minutes. If you did not ask for it, ignore it: your PIN has not changed.`,
+      link: `/dashboard/wallet/reset-pin?token=${token}`,
+      data: { purpose: 'pin_reset' },
+      email: false, // the link is never emailed
+      push: true,
+    });
   },
 
-  /** Step two: the link (one use, 30 minutes) lets the seller set a new PIN. An active lockout is NOT cleared by a reset. */
-  async confirmReset(token: string, newPin: string): Promise<void> {
+  /**
+   * Step two: the link (one use, 30 minutes) lets the seller set a new PIN. An active lockout is NOT cleared by a reset.
+   * The link only works for the store of the signed-in seller who opens it.
+   */
+  async confirmReset(businessId: string, token: string, newPin: string): Promise<void> {
     if (weakPin(newPin)) throw unprocessable('PIN_TOO_WEAK', 'Choose a PIN that is not repeated digits or a simple run like 1234.');
     const key = pepper();
-    const businessId = await repo.consumeResetToken(sha256Hex(token));
-    if (!businessId) throw unprocessable('RESET_LINK_INVALID', 'This reset link is invalid or has expired. Start again from "Forgot PIN".');
     const owner = await repo.owner(businessId);
     if (!owner) throw notFound('Store not found');
+    if (!(await repo.consumeResetToken(sha256Hex(token), businessId))) throw unprocessable('RESET_LINK_INVALID', 'This reset link is invalid or has expired. Start again from "Forgot PIN".');
     await repo.changePin(businessId, await hashSecret(newPin, key), newPin.length as 4 | 6, 'wallet.pin_reset', { id: owner.id, email: owner.email });
+    await repo.hideResetNotifications(owner.id); // the link is spent: take it (and its token) out of the list
   },
 };

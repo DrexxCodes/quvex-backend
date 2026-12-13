@@ -1,5 +1,31 @@
 # Changelog
 
+## Feature: PIN reset by notification, devices and sessions (13 Dec 2026)
+
+**Changed: forgot-PIN no longer sends an email**
+- After the 3 security answers match, the one-use link (30 minutes) is queued as a notification (`kind: pin_reset`): it appears in the notification list at once and is pushed to the seller's devices. Email is switched off for it, so SES is no longer involved and `EMAIL_FAILED` is gone.
+- Only the newest reset notification is shown. When a link is used or replaced, the old notifications are hidden and their link (with the token) is cleared, so a spent token is not left in the database.
+- **Hardening:** the link now only works for the store of the signed-in seller who opens it (`confirmReset` takes the business id; `consumeResetToken` matches on it). Before, the token alone was enough for any signed-in seller.
+
+**Added: devices and sessions** (new module `modules/devices`)
+- `GET /account/devices`: logged-in devices (Supabase sessions: browser, IP, last active) and devices receiving notifications.
+- `DELETE /account/sessions/:id`: signs another device out. Its refresh tokens go with the session, and the notification devices that registered from it are removed too.
+- `POST /account/sessions/revoke-others`: signs out everything except this session (keeps this browser's own notification device).
+- `DELETE /account/push-devices/:id`: stops notifications going to one device.
+- Your own session cannot be revoked here. Every revoke is audited (`account.session_revoked`, `account.sessions_revoked_others`, `account.push_device_revoked`).
+- `request.auth.sessionId` now comes from the verified token's `session_id` claim (`lib/jwt-claims.ts`). Notification devices store the `sessionId` they registered from (older ones have none and are removed by the device list instead).
+- Open to every signed-in role (buyers, sellers, admins).
+
+**SQL (run `046_devices.sql`)**
+- `list_user_sessions`, `revoke_user_session`, `revoke_other_sessions`: security-definer functions on `auth.sessions`, scoped to one user id, not callable by `anon` or `authenticated`.
+- Index for pin_reset notifications.
+
+**Tests:** `tests/devices.test.ts` (14).
+
+## Fix: duplicate bank codes in the bank list (13 Dec 2026)
+
+- `bankList()` now keeps one entry per bank code, for fresh Paystack data and for the cached or stale copy already stored, so no SQL migration or cache clear is needed. The frontend also de-duplicates, so either side alone is safe.
+
 ## Feature: chat, group rooms, chat reports (12 Dec 2026)
 
 **Added**

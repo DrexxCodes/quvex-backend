@@ -30,7 +30,7 @@ export function settle(outcome: Outcome, attemptsSoFar: number): { status: 'sent
 /** An active admin holding at least one scope (a super admin holds all of them). */
 export const isStaff = (auth: AuthContext): boolean => auth.role === 'admin' && auth.admin?.active === true && (auth.admin.isSuper || auth.admin.scopes.length > 0);
 
-export const ownerOf = (auth: AuthContext): DeviceOwner => ({ userId: auth.userId, email: auth.email, role: deviceRole(auth.role), isStaff: isStaff(auth) });
+export const ownerOf = (auth: AuthContext): DeviceOwner => ({ userId: auth.userId, email: auth.email, role: deviceRole(auth.role), isStaff: isStaff(auth), sessionId: auth.sessionId ?? null });
 
 export const notificationsService = {
   async list(userId: string, q: { limit: number; cursor?: string | undefined; unread: boolean }): Promise<{ items: NotificationView[]; nextCursor: string | null; unread: number }> {

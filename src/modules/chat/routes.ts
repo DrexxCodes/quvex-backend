@@ -8,7 +8,7 @@ import {
 } from './schema.js';
 import { chatService as svc } from './service.js';
 
-/** Chat: one-to-one chats with sellers, lodge agents and roommate posters; rooms of up to 10; items attached to messages; reports. Buyers and sellers only. */
+/** Chat: one-to-one chats with sellers, lodge agents and roommate posters; rooms of up to 10; items attached to messages; reports. Open to buyers, sellers and admins (an admin is a user with extra powers, so they can chat with sellers too). */
 export default async function chatRoutes(app: FastifyInstance) {
   const r = app.withTypeProvider<ZodTypeProvider>();
   const secured = { security: [{ bearerAuth: [] }] };
@@ -16,7 +16,7 @@ export default async function chatRoutes(app: FastifyInstance) {
     if (!req.auth) throw unauthorized();
     return req.auth.userId;
   };
-  const guard = app.requireRole('user', 'seller');
+  const guard = app.requireRole('user', 'seller', 'admin');
   const limit = (max: number, timeWindow = '1 minute') => ({ preValidation: guard, config: { rateLimit: { max, timeWindow } } });
   const fail = { 400: errorResponse, 401: errorResponse, 403: errorResponse, 404: errorResponse, 409: errorResponse };
   const tags = ['chat'];

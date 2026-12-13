@@ -5,6 +5,7 @@ import authRoutes from './auth/routes.js';
 import catalogRoutes from './catalog/routes.js';
 import cartRoutes from './cart/routes.js';
 import checkoutRoutes from './checkout/routes.js';
+import devicesRoutes from './devices/routes.js';
 import healthRoutes from './health/routes.js';
 import iamRoutes from './iam/routes.js';
 import escrowRoutes from './escrow/routes.js';
@@ -51,6 +52,7 @@ export async function registerModules(app: FastifyInstance) {
   await app.register(refundsRoutes);
   await app.register(inventoryRoutes);
   await app.register(analyticsRoutes);
+  await app.register(devicesRoutes);
   await app.register(walletRoutes);
   await app.register(walletAdminRoutes);
   await app.register(locationsRoutes);

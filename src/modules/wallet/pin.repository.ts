@@ -119,13 +119,18 @@ export const pinRepository = {
     await db().query(`insert into public.pin_reset_tokens (business_id, token_hash, expires_at) values ($1, $2, now() + make_interval(mins => $3))`, [businessId, tokenHash, minutes]);
   },
 
-  /** Marks the link used and returns its business. Null when it is unknown, used or expired. One statement: a link works once. */
-  async consumeResetToken(tokenHash: string): Promise<string | null> {
-    const { rows } = await db().query<{ business_id: string }>(
-      `update public.pin_reset_tokens set used_at = now() where token_hash = $1 and used_at is null and expires_at > now() returning business_id`,
-      [tokenHash],
+  /** Marks the link used when it is this store's, unused and not expired. One statement: a link works once. */
+  async consumeResetToken(tokenHash: string, businessId: string): Promise<boolean> {
+    const r = await db().query(
+      `update public.pin_reset_tokens set used_at = now() where token_hash = $1 and business_id = $2 and used_at is null and expires_at > now()`,
+      [tokenHash, businessId],
     );
-    return rows[0]?.business_id ?? null;
+    return (r.rowCount ?? 0) > 0;
+  },
+
+  /** Hides this person's reset notifications and wipes the token from their link, so a spent or replaced link is not left lying in the list. */
+  async hideResetNotifications(userId: string): Promise<void> {
+    await db().query(`update public.notifications set hidden_at = now(), link = null where user_id = $1 and kind = 'pin_reset' and hidden_at is null`, [userId]);
   },
 
   // ------------------------------------------------------------------------------ admin

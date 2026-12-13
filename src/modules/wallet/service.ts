@@ -51,17 +51,23 @@ async function paystackClient() {
   return paystackFactory.create(secret);
 }
 
+/** Paystack can list the same bank code twice, and the code is what we pay to. Keep the first of each. Also cleans an older cached copy. */
+function uniqueByCode<T extends { code: string }>(banks: T[]): T[] {
+  const seen = new Set<string>();
+  return banks.filter((b) => (seen.has(b.code) ? false : (seen.add(b.code), true)));
+}
+
 /** The Paystack bank list, kept 24 hours. If Paystack is down an older copy is better than nothing. */
 export async function bankList() {
   const fresh = await repo.cachedBanks(BANK_CACHE_HOURS);
-  if (fresh) return fresh;
+  if (fresh) return uniqueByCode(fresh);
   try {
-    const banks = (await (await paystackClient()).listBanks()).sort((a, b) => a.name.localeCompare(b.name));
+    const banks = uniqueByCode((await (await paystackClient()).listBanks()).sort((a, b) => a.name.localeCompare(b.name)));
     if (banks.length) await repo.saveBanks(banks);
     return banks;
   } catch (err) {
     const stale = await repo.staleBanks();
-    if (stale) return stale;
+    if (stale) return uniqueByCode(stale);
     throw err instanceof AppError ? err : paystackFailure(err);
   }
 }

@@ -354,7 +354,7 @@ export const chatRepository = {
       `select distinct o.user_id from public.chat_members me
          join public.chat_conversations c on c.id = me.conversation_id and c.kind = 'direct'
          join public.chat_members o on o.conversation_id = c.id and o.user_id <> me.user_id
-         join public.profiles p on p.id = o.user_id and p.disabled_at is null and p.role <> 'admin'
+         join public.profiles p on p.id = o.user_id and p.disabled_at is null
         where me.user_id = $1 and me.left_at is null and c.id = any($2::uuid[])`,
       [userId, conversationIds],
     );

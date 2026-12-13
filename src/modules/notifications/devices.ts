@@ -24,6 +24,8 @@ export interface DeviceOwner {
   email: string;
   role: DeviceRole;
   isStaff: boolean;
+  /** The login session this device registered from. Signing that session out removes the device too. */
+  sessionId?: string | null;
 }
 
 export const deviceRole = (role: Role): DeviceRole => (role === 'user' ? 'buyer' : role);
@@ -51,6 +53,8 @@ export interface DeviceView {
   lastSeenAt: string | null;
   /** The last 6 characters of the token, enough to tell two devices apart. */
   tokenTail: string;
+  /** The login session it came from, when known. */
+  sessionId: string | null;
 }
 
 function collection(db: Firestore | null = firestore()): CollectionReference {
@@ -69,6 +73,7 @@ export const deviceStore = {
       isStaff: owner.isStaff,
       platform,
       userAgent: userAgent?.slice(0, 300) ?? null,
+      ...(owner.sessionId ? { sessionId: owner.sessionId } : {}),
       updatedAt: new Date(),
     });
   },
@@ -99,9 +104,34 @@ export const deviceStore = {
         isStaff: d.get('isStaff') === true,
         ms: millis(d.get('updatedAt')),
         tokenTail: String(d.get('token') ?? '').slice(-6),
+        sessionId: (d.get('sessionId') as string | undefined) ?? null,
       }))
       .sort((a, b) => b.ms - a.ms)
       .map(({ ms, ...v }) => ({ ...v, lastSeenAt: ms ? new Date(ms).toISOString() : null }));
+  },
+
+  /** Removes one device of this person by its id. Someone else's id matches nothing. Returns true when a device was removed. */
+  async revoke(userId: string, id: string, col: CollectionReference = collection()): Promise<boolean> {
+    const ref = col.doc(id);
+    const snap = await ref.get();
+    if (!snap.exists || snap.get('userId') !== userId) return false;
+    await ref.delete();
+    return true;
+  },
+
+  /** Removes the devices that registered from one login session (that session was signed out). */
+  async removeBySession(userId: string, sessionId: string, col: CollectionReference = collection()): Promise<number> {
+    const snap = await col.where('userId', '==', userId).where('sessionId', '==', sessionId).select().get();
+    await Promise.all(snap.docs.map((d) => d.ref.delete()));
+    return snap.size;
+  },
+
+  /** Removes every device of this person except the ones listed (the ones kept). Returns how many were removed. */
+  async removeAllExcept(userId: string, keepIds: string[], col: CollectionReference = collection()): Promise<number> {
+    const snap = await col.where('userId', '==', userId).select().get();
+    const drop = snap.docs.filter((d) => !keepIds.includes(d.id));
+    await Promise.all(drop.map((d) => d.ref.delete()));
+    return drop.length;
   },
 
   /** Every device of one person (their account was switched off). */

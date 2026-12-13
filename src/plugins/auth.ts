@@ -1,6 +1,7 @@
 import fp from 'fastify-plugin';
 import { authRepository } from '../modules/auth/repository.js';
 import type { AuthContext } from '../modules/auth/types.js';
+import { sessionIdOf } from '../lib/jwt-claims.js';
 import { verifyAccessToken } from '../providers/supabase/index.js';
 
 export interface AuthResolver {
@@ -12,7 +13,8 @@ export const supabaseAuthResolver: AuthResolver = {
   async resolve(token) {
     const user = await verifyAccessToken(token);
     if (!user) return null;
-    return authRepository.loadContext(user.id);
+    const ctx = await authRepository.loadContext(user.id);
+    return ctx ? { ...ctx, sessionId: sessionIdOf(token) } : null;
   },
 };
 

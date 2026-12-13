@@ -18,6 +18,8 @@ export interface AuthContext {
   business: { id: string; status: BusinessStatus } | null;
   /** Only set for admins. A missing value on an admin means no access. */
   admin?: AdminAccess | null;
+  /** The login session of THIS request (from the access token). Null when the token carries none. */
+  sessionId?: string | null;
 }
 
 export interface Profile {

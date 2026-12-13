@@ -52,13 +52,13 @@ export default async function walletRoutes(app: FastifyInstance) {
     handler: async (req) => { const m = me(req); await pinService.change(m.businessId, m.actor, req.body.oldPin, req.body.newPin); return { ok: true as const }; },
   });
   r.post('/wallet/security/reset/request', {
-    ...sensitive, schema: { ...doc('Forgot PIN, step 1: answer the 3 questions to get a reset link by email'), body: resetRequestBody, response: { 200: okResponse, ...fail } },
-    handler: async (req) => { const m = me(req); await pinService.requestReset(m.businessId, m.actor, req.body.answers, req.log); return { ok: true as const }; },
+    ...sensitive, schema: { ...doc('Forgot PIN, step 1: answer the 3 questions to get a reset link as a notification'), body: resetRequestBody, response: { 200: okResponse, ...fail } },
+    handler: async (req) => { const m = me(req); await pinService.requestReset(m.businessId, m.actor, req.body.answers); return { ok: true as const }; },
   });
-  // The link is opened in the seller's own session; the token alone is the proof, so this one needs only a signed-in seller.
+  // The link is opened in the seller's own session. The token is the proof, and it only works for the signed-in seller's own store.
   r.post('/wallet/security/reset/confirm', {
-    ...sensitive, schema: { ...doc('Forgot PIN, step 2: the emailed token plus a new PIN'), body: resetConfirmBody, response: { 200: okResponse, ...fail } },
-    handler: async (req) => { await pinService.confirmReset(req.body.token, req.body.newPin); return { ok: true as const }; },
+    ...sensitive, schema: { ...doc('Forgot PIN, step 2: the notification token plus a new PIN'), body: resetConfirmBody, response: { 200: okResponse, ...fail } },
+    handler: async (req) => { const m = me(req); await pinService.confirmReset(m.businessId, req.body.token, req.body.newPin); return { ok: true as const }; },
   });
 
   // ---- withdraw
