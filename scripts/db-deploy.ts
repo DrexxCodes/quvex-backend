@@ -74,7 +74,7 @@ async function main() {
   try {
     await client.connect();
   } catch (err) {
-    throw new Error(explainPgError(err, url));
+    throw new Error(explainPgError(err, url), { cause: err });
   }
 
   try {

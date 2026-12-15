@@ -16,6 +16,8 @@ export const settingsShape = {
   // fees (Stage 5 snapshots them on each order, Stage 6 turns them into ledger entries)
   feePercentBps: int(0, 5000),
   feeFlatKobo: int(0, 10_000_000),
+  // delivery: one flat fee per seller order, charged when the buyer picks delivery (pickup is free). Goes to the seller. 0 = free delivery.
+  shippingFeeKobo: int(0, 100_000_000),
   // wallet and payouts (Stage 6)
   holdPeriodDays: int(0, 90),
   minWithdrawalKobo: int(100, 1_000_000_000),
@@ -29,6 +31,10 @@ export const settingsShape = {
   // refunds (Stage 5)
   refundWindowDays: int(1, 60),
   refundSellerResponseDays: int(1, 30),
+  // orders: days a delivered order waits for the buyer to confirm or raise a problem before it is confirmed for them
+  orderAutoConfirmDays: int(1, 60),
+  // reviews: hours after posting that a buyer can still edit their review (0 turns editing off)
+  reviewEditWindowHours: int(0, 720),
   // verification, roommates (Stage 9)
   kycRequiredSellers: z.boolean(),
   kycPurgeDays: int(1, 365),
@@ -47,6 +53,7 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   uploadPaymentAmountKobo: 50_000,
   feePercentBps: 500,
   feeFlatKobo: 0,
+  shippingFeeKobo: 0,
   holdPeriodDays: 3,
   minWithdrawalKobo: 100_000,
   payoutFeePayer: 'seller',
@@ -57,6 +64,8 @@ export const SETTING_DEFAULTS: PlatformSettings = {
   listingExpiryDays: 30,
   refundWindowDays: 7,
   refundSellerResponseDays: 3,
+  orderAutoConfirmDays: 7,
+  reviewEditWindowHours: 48,
   kycRequiredSellers: true,
   kycPurgeDays: 30,
   roommateExpiryDays: 14,

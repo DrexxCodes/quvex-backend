@@ -1,44 +1,50 @@
 import { notFound, conflict, unprocessable } from '../../lib/errors.js';
 import { REFUNDABLE_STATUSES, refundWindowEnd } from '../refunds/math.js';
 import { refundsRepository } from '../refunds/repository.js';
+import { reviewsRepository } from '../reviews/repository.js';
+import { canEditReview, ownReviewView } from '../reviews/rules.js';
 import { toView } from '../refunds/service.js';
 import { settingsService } from '../settings/service.js';
 import { buyerRole } from './access.js';
 import type { BuyerAccess } from './access.js';
 import { ordersRepository as repo } from './repository.js';
 import type { OrderRow } from './repository.js';
-import { CONFIRMABLE, nextSellerAction } from './status.js';
+import { CONFIRMABLE, REVIEWABLE, nextSellerAction } from './status.js';
 import type { SellerAction } from './status.js';
 
 const owner = (o: OrderRow) => ({ buyerId: o.buyer_id, checkoutId: o.checkout_id });
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 export const toSummary = (o: OrderRow, withBuyer = false) => ({
-  id: o.id, orderNumber: o.order_number, checkoutId: o.checkout_id, checkoutNumber: o.checkout_number, status: o.status, storeName: o.store_name, storeBadge: o.store_badge, totalKobo: Number(o.total_kobo), refundedKobo: Number(o.refunded_kobo),
+  id: o.id, orderNumber: o.order_number, checkoutId: o.checkout_id, checkoutNumber: o.checkout_number, status: o.status, storeName: o.store_name, storeBadge: o.store_badge, totalKobo: Number(o.total_kobo), refundedKobo: Number(o.refunded_kobo), fulfilment: o.fulfilment, shippingFeeKobo: Number(o.shipping_fee_kobo),
   itemCount: o.item_count, firstItem: o.first_item, firstCover: o.first_cover, openRefunds: o.open_refunds, createdAt: o.created_at.toISOString(),
   ...(withBuyer ? { buyerEmail: o.buyer_email, contactName: o.contact_name } : {}),
 });
 
 async function detail(o: OrderRow, perspective: 'buyer' | 'seller' | 'admin') {
   const settings = await settingsService.getAll();
-  const [items, events, refunds] = await Promise.all([repo.items(o.id), repo.events(o.id), refundsRepository.listForOrders([o.id])]);
+  const [items, events, refunds, review] = await Promise.all([repo.items(o.id), repo.events(o.id), refundsRepository.listForOrders([o.id]), reviewsRepository.forOrder(o.id)]);
   const end = refundWindowEnd({ paidAt: o.paid_at, deliveredAt: o.delivered_at }, settings.refundWindowDays);
   const refundable = (REFUNDABLE_STATUSES as readonly string[]).includes(o.status);
   const allRefunded = items.every((i) => i.refunded_quantity >= i.quantity);
   return {
     id: o.id, orderNumber: o.order_number, checkoutId: o.checkout_id, checkoutNumber: o.checkout_number, status: o.status, storeName: o.store_name, storeBadge: o.store_badge,
-    subtotalKobo: Number(o.subtotal_kobo), serviceFeeKobo: Number(o.service_fee_kobo), totalKobo: Number(o.total_kobo), refundedKobo: Number(o.refunded_kobo),
+    subtotalKobo: Number(o.subtotal_kobo), serviceFeeKobo: Number(o.service_fee_kobo), shippingFeeKobo: Number(o.shipping_fee_kobo), totalKobo: Number(o.total_kobo), refundedKobo: Number(o.refunded_kobo),
+    fulfilment: o.fulfilment, pickupAddress: o.pickup_address,
     trackingNote: o.tracking_note, createdAt: o.created_at.toISOString(), paidAt: iso(o.paid_at), shippedAt: iso(o.shipped_at), deliveredAt: iso(o.delivered_at), completedAt: iso(o.completed_at),
     contact: { name: o.contact_name, email: o.buyer_email, phone: o.contact_phone },
-    delivery: { address: o.delivery_address, city: o.delivery_city, state: o.delivery_state, landmark: o.delivery_landmark, note: o.delivery_note },
+    delivery: o.fulfilment === 'pickup' || !o.delivery_address ? null : { address: o.delivery_address, city: o.delivery_city ?? '', state: o.delivery_state ?? '', landmark: o.delivery_landmark, note: o.delivery_note },
     items: items.map((i) => ({
       id: i.id, productId: i.product_id, title: i.title, coverUrl: i.cover_url, sku: i.sku, quantity: i.quantity, unitPriceKobo: Number(i.unit_price_kobo),
       lineTotalKobo: Number(i.line_total_kobo), selections: (i.selections as never) ?? [], refundedQuantity: i.refunded_quantity,
     })),
     events: events.map((e) => ({ id: e.id, kind: e.kind, message: e.message, actorRole: e.actor_role, createdAt: e.created_at.toISOString() })),
     refunds: refunds.map((r) => toView(r, settings.refundSellerResponseDays)),
-    ...(perspective === 'seller' ? { sellerNetKobo: Number(o.subtotal_kobo) - Number(o.platform_fee_kobo) } : {}),
+    review: ownReviewView(review, perspective, settings.reviewEditWindowHours),
+    ...(perspective === 'seller' ? { sellerNetKobo: Number(o.total_kobo) - Number(o.platform_fee_kobo) } : {}),
     can: {
+      review: perspective === 'buyer' && !review && (REVIEWABLE as readonly string[]).includes(o.status),
+      editReview: perspective === 'buyer' && canEditReview(review, settings.reviewEditWindowHours),
       confirmReceived: perspective === 'buyer' && (CONFIRMABLE as readonly string[]).includes(o.status),
       requestRefund: perspective === 'buyer' && refundable && !allRefunded && !!end && Date.now() <= end.getTime(),
       refundWindowEndsAt: refundable ? iso(end) : null,
@@ -80,8 +86,8 @@ export const ordersService = {
   },
 
   async listForSeller(businessId: string, opts: Parameters<typeof repo.listForSeller>[1]) {
-    const [{ rows, nextCursor }, counts] = await Promise.all([repo.listForSeller(businessId, opts), repo.sellerCounts(businessId)]);
-    return { items: rows.map((o) => toSummary(o, true)), nextCursor, counts };
+    const [{ rows, nextCursor }, counts, fulfilmentCounts] = await Promise.all([repo.listForSeller(businessId, opts), repo.sellerCounts(businessId), repo.fulfilmentCounts(businessId)]);
+    return { items: rows.map((o) => toSummary(o, true)), nextCursor, counts, fulfilmentCounts };
   },
 
   async getForSeller(businessId: string, id: string) {

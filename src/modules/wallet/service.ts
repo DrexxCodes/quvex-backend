@@ -12,6 +12,7 @@ import { PaystackError, paystackFailure } from '../../providers/paystack/index.j
 import { auditRepository } from '../audit/repository.js';
 import type { AuthContext } from '../auth/types.js';
 import { paystackConfigService, paystackFactory } from '../payments/paystack.service.js';
+import { escrowRepository } from '../escrow/repository.js';
 import { settingsService } from '../settings/service.js';
 import { pinService } from './pin.service.js';
 import { walletRepository as repo } from './repository.js';
@@ -82,11 +83,11 @@ export const walletService = {
   // ------------------------------------------------------------------------------------ read
   async summary(auth: AuthContext) {
     const biz = businessOf(auth);
-    const [balances, settings, feeMode, security] = await Promise.all([repo.balances(biz.id), settingsService.getAll(), repo.feeMode(biz.id), pinService.status(biz.id)]);
+    const [balances, settings, feeMode, security, escrow] = await Promise.all([repo.balances(biz.id), settingsService.getAll(), repo.feeMode(biz.id), pinService.status(biz.id), escrowRepository.heldTotals({ businessId: biz.id })]);
     const blocked = withdrawBlock({ businessStatus: biz.status, pinSet: true, pinLockedUntil: null, owing: balances.availableKobo < 0, freeze: null });
     return {
       balances: { withdrawableKobo: Math.max(0, balances.withdrawableKobo), pendingKobo: balances.pendingKobo, heldKobo: balances.heldKobo, withdrawnKobo: balances.withdrawnKobo, availableKobo: balances.availableKobo, owedKobo: Math.max(0, -balances.availableKobo) },
-      holdPeriodDays: settings.holdPeriodDays, minWithdrawalKobo: settings.minWithdrawalKobo, feeMode, security, blocked,
+      escrow, holdPeriodDays: settings.holdPeriodDays, minWithdrawalKobo: settings.minWithdrawalKobo, feeMode, security, blocked,
     };
   },
 

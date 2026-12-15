@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { errorResponse } from '../cart/schema.js';
+import { ownReview } from '../reviews/shapes.js';
 import { DISPUTE_PHOTO_LIMIT, ESCROW_STATUSES } from './types.js';
 
 export { errorResponse };
@@ -59,14 +60,24 @@ export const view = summary.extend({
   sellerNetKobo: z.number().int().optional(),
   paidAt: iso, disputedAt: iso, releasedAt: iso, resolvedAt: iso, resolution: z.string().nullable(),
   releasedKobo: z.number().int(), refundedKobo: z.number().int(), refundFailure: z.string().nullable(),
-  agent: z.object({ storeName: z.string(), username: z.string(), badge: z.enum(['student', 'merchant', 'lodge_agent', 'alumni']).nullable(), phone: z.string().nullable(), whatsapp: z.string().nullable() }),
+  agent: z.object({ storeName: z.string(), username: z.string(), logoUrl: z.string().nullable(), badge: z.enum(['student', 'merchant', 'lodge_agent', 'alumni']).nullable(), phone: z.string().nullable(), whatsapp: z.string().nullable() }),
   buyer: z.object({ name: z.string(), email: z.string(), phone: z.string() }),
   events: z.array(z.object({ id: z.uuid(), kind: z.string(), message: z.string(), actorRole: z.string().nullable(), createdAt: z.string() })),
   dispute: dispute.nullable(),
   autoReleaseDays: z.number().int(),
-  can: z.object({ confirm: z.boolean(), openDispute: z.boolean(), withdrawDispute: z.boolean(), addNote: z.boolean(), resolve: z.boolean(), retryRefund: z.boolean() }),
+  review: ownReview.nullable(),
+  can: z.object({ review: z.boolean(), editReview: z.boolean(), confirm: z.boolean(), openDispute: z.boolean(), withdrawDispute: z.boolean(), addNote: z.boolean(), resolve: z.boolean(), retryRefund: z.boolean() }),
 });
 export const viewResponse = z.object({ booking: view });
 
 export const checkoutResponse = z.object({ escrowId: z.uuid(), reference: z.string(), authorizationUrl: z.string(), totalKobo: z.number().int() });
 export const verifyResponse = z.object({ status: z.enum(['paid', 'pending', 'failed']), escrowId: z.uuid().nullable(), reference: z.string(), reason: z.literal('listing_taken').optional() });
+
+/** Money in escrow, shared by the wallet summary, the seller overview and the admin summary. */
+export const escrowHeldSchema = z.object({
+  heldKobo: z.number().int(),
+  disputedKobo: z.number().int(),
+  heldCount: z.number().int(),
+  disputedCount: z.number().int(),
+  nextReleaseAt: z.string().nullable(),
+});

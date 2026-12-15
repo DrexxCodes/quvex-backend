@@ -129,13 +129,26 @@ describe('guards and validation', () => {
   const lines = [{ productId: ID, quantity: 1, valueIds: [] }];
   const good = { idempotencyKey: 'key-12345678', items: lines, contact: { name: 'Ada Obi', email: 'ada@x.com', phone: '0801 234 5678' }, delivery: { address: '5 Main Road', city: 'Awka', state: 'Anambra' } };
 
-  it('checkout is open to guests and validates the body', async () => {
+  it('checkout needs an account: guests get 401 before the body is even checked', async () => {
+    m.checkout.start.mockClear();
+    expect((await call('POST', '/checkout', undefined, good)).statusCode).toBe(401);
+    expect((await call('POST', '/checkout', undefined, { ...good, items: [] })).statusCode).toBe(401);
+    expect((await call('POST', '/checkout', 'not-a-real-token', good)).statusCode).toBe(401);
+    expect(m.checkout.start).not.toHaveBeenCalled();
+  });
+
+  it('a signed-in buyer checks out and the body is validated', async () => {
     m.checkout.start.mockResolvedValue({ checkoutId: ID, reference: 'ord_1234567', authorizationUrl: 'https://paystack.test/x', totalKobo: 50_000, accessToken: 'tok', orders: [] });
-    expect((await call('POST', '/checkout', undefined, good)).statusCode).toBe(200);
-    expect(m.checkout.start).toHaveBeenCalledWith(null, expect.objectContaining({ contact: expect.objectContaining({ phone: '08012345678' }) }));
-    expect((await call('POST', '/checkout', undefined, { ...good, items: [] })).statusCode).toBe(400);
-    expect((await call('POST', '/checkout', undefined, { ...good, contact: { ...good.contact, email: 'nope' } })).statusCode).toBe(400);
-    expect((await call('POST', '/checkout', undefined, { ...good, total: 1 })).statusCode).toBe(400); // prices are never taken from the browser
+    expect((await call('POST', '/checkout', 'tok-user', good)).statusCode).toBe(200);
+    expect(m.checkout.start).toHaveBeenCalledWith(contexts['tok-user'], expect.objectContaining({ contact: expect.objectContaining({ phone: '08012345678' }) }));
+    expect((await call('POST', '/checkout', 'tok-user', { ...good, items: [] })).statusCode).toBe(400);
+    expect((await call('POST', '/checkout', 'tok-user', { ...good, contact: { ...good.contact, email: 'nope' } })).statusCode).toBe(400);
+    expect((await call('POST', '/checkout', 'tok-user', { ...good, total: 1 })).statusCode).toBe(400); // prices are never taken from the browser
+  });
+
+  it('the return page can still verify a payment without a session', async () => {
+    m.checkout.verify.mockResolvedValue({ status: 'pending' });
+    expect((await call('POST', '/checkout/verify', undefined, { reference: 'ord_1234567' })).statusCode).not.toBe(401);
   });
 
   it('buyer, seller and admin screens refuse the wrong people', async () => {

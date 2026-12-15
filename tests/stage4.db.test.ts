@@ -2,6 +2,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { encryptSecret } from '../src/lib/crypto.js';
+import { SETTING_FIELDS } from '../src/modules/settings/registry.js';
 import { asRole, resetDatabase } from './helpers/db.js';
 
 const PASS = 'a-very-long-passphrase-for-tests-1234567890';
@@ -45,7 +46,7 @@ describe.skipIf(!url)('stage 4 database', () => {
     });
     it('only admins can read them through RLS', async () => {
       const n = (id: string | null) => asRole(client, id, async () => (await client.query('select 1 from public.platform_settings')).rowCount);
-      expect(await n(U.admin)).toBe(20);
+      expect(await n(U.admin)).toBe(SETTING_FIELDS.length);
       expect(await n(U.alice)).toBe(0);
       expect(await n(null)).toBe(0);
     });

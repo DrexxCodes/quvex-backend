@@ -3,7 +3,7 @@ import { db } from '../../providers/supabase/index.js';
 import { priceLines } from '../cart/service.js';
 import type { CartLineInput, QuoteLine } from '../cart/types.js';
 import { planCheckout } from './plan.js';
-import type { CheckoutContact, CheckoutDelivery } from './types.js';
+import type { CheckoutContact, CheckoutDelivery, Fulfilment } from './types.js';
 
 export interface OutOfStock {
   productId: string;
@@ -30,7 +30,14 @@ export interface NewCheckout {
   /** The buyer's own store, so a seller cannot buy from themselves. */
   buyerBusinessId: string | null;
   contact: CheckoutContact;
-  delivery: CheckoutDelivery;
+  /** Defaults to delivery, no fee, several sellers allowed (how the first stages worked). */
+  fulfilment?: Fulfilment;
+  /** Null for a pickup. */
+  delivery: CheckoutDelivery | null;
+  /** Flat fee per seller order, charged for delivery only. */
+  shippingFeeKobo?: number;
+  /** True from checkout: one seller per payment (there is no central warehouse). */
+  singleSeller?: boolean;
   lines: readonly CartLineInput[];
   fees: { feePercentBps: number; feeFlatKobo: number };
   reservationMinutes: number;
@@ -41,7 +48,8 @@ export interface NewCheckout {
 export type CreateResult =
   | { ok: true; checkoutId: string; paymentId: string; totalKobo: number; orders: Array<{ id: string; orderNumber: string }> }
   | { ok: false; reason: 'changed'; lines: QuoteLine[] }
-  | { ok: false; reason: 'below_minimum'; totalKobo: number };
+  | { ok: false; reason: 'below_minimum'; totalKobo: number }
+  | { ok: false; reason: 'no_pickup' | 'several_sellers' };
 
 export interface CheckoutRow {
   id: string;
@@ -100,9 +108,12 @@ export const checkoutRepository = {
 
       const fresh = await priceLines(n.lines, n.buyerBusinessId, client);
       const feeMode = (id: string) => [...fresh.catalog.values()].find((p) => p.seller.businessId === id)?.seller.feeMode ?? 'absorb';
-      const plan = planCheckout(fresh.lines, feeMode, n.fees);
+      const pickupAddressOf = (id: string) => [...fresh.catalog.values()].find((p) => p.seller.businessId === id)?.seller.pickupAddress ?? null;
+      const fulfilment = n.fulfilment ?? 'delivery';
+      const plan = planCheckout(fresh.lines, feeMode, n.fees, { fulfilment, shippingFeeKobo: n.shippingFeeKobo ?? 0, pickupAddressOf, singleSeller: n.singleSeller ?? false });
       if (!plan.ok) {
         await client.query('rollback');
+        if (plan.reason) return { ok: false, reason: plan.reason };
         return { ok: false, reason: 'changed', lines: fresh.lines };
       }
       if (plan.totalKobo < n.minimumKobo) {
@@ -119,12 +130,12 @@ export const checkoutRepository = {
       const checkout = await client.query<{ id: string }>(
         `insert into public.checkouts (buyer_id, payment_id, idempotency_key, contact_name, contact_email, contact_phone,
                                        delivery_address, delivery_city, delivery_state, delivery_landmark, delivery_note,
-                                       subtotal_kobo, service_fee_kobo, total_kobo)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) returning id`,
+                                       fulfilment, shipping_fee_kobo, subtotal_kobo, service_fee_kobo, total_kobo)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) returning id`,
         [
           n.buyerId, paymentId, n.idempotencyKey, n.contact.name, n.contact.email, n.contact.phone,
-          n.delivery.address, n.delivery.city, n.delivery.state, n.delivery.landmark ?? null, n.delivery.note ?? null,
-          plan.subtotalKobo, plan.serviceFeeKobo, plan.totalKobo,
+          n.delivery?.address ?? null, n.delivery?.city ?? null, n.delivery?.state ?? null, n.delivery?.landmark ?? null, n.delivery?.note ?? null,
+          fulfilment, plan.shippingFeeKobo, plan.subtotalKobo, plan.serviceFeeKobo, plan.totalKobo,
         ],
       );
       const checkoutId = checkout.rows[0]!.id;
@@ -134,9 +145,9 @@ export const checkoutRepository = {
         const numberRow = await client.query<{ n: string }>('select public.new_order_number() as n');
         const orderNumber = numberRow.rows[0]!.n;
         const order = await client.query<{ id: string }>(
-          `insert into public.orders (order_number, checkout_id, business_id, buyer_id, buyer_email, subtotal_kobo, fee_mode, platform_fee_kobo, service_fee_kobo, total_kobo)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
-          [orderNumber, checkoutId, o.businessId, n.buyerId, n.buyerEmail, o.subtotalKobo, o.feeMode, o.platformFeeKobo, o.serviceFeeKobo, o.totalKobo],
+          `insert into public.orders (order_number, checkout_id, business_id, buyer_id, buyer_email, subtotal_kobo, fee_mode, platform_fee_kobo, service_fee_kobo, fulfilment, shipping_fee_kobo, pickup_address, total_kobo)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+          [orderNumber, checkoutId, o.businessId, n.buyerId, n.buyerEmail, o.subtotalKobo, o.feeMode, o.platformFeeKobo, o.serviceFeeKobo, o.fulfilment, o.shippingFeeKobo, o.pickupAddress, o.totalKobo],
         );
         const orderId = order.rows[0]!.id;
         for (const it of o.items) {

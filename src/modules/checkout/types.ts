@@ -1,7 +1,7 @@
 import type { FeeMode } from '../../lib/fees.js';
 import type { LineSelection } from '../cart/types.js';
 
-/** Contact and delivery details collected at checkout (PRD 5.6). No delivery fee in v1: the address is for the seller to fulfil. */
+/** Contact and delivery details collected at checkout (PRD 5.6). A delivery order is charged the flat admin-set shipping fee; a pickup order is free and collected at the seller's address. */
 export interface CheckoutContact {
   name: string;
   email: string;
@@ -15,13 +15,17 @@ export interface CheckoutDelivery {
   note?: string | undefined;
 }
 
+export type Fulfilment = 'delivery' | 'pickup';
+
 export interface CheckoutInput {
   idempotencyKey: string;
   contact: CheckoutContact;
-  delivery: CheckoutDelivery;
+  fulfilment: Fulfilment;
+  /** Required for delivery, ignored for pickup. */
+  delivery?: CheckoutDelivery | undefined;
 }
 
-/** The caller: a signed-in buyer, or null for a guest. */
+/** The caller: a signed-in buyer. */
 export interface Buyer {
   userId: string;
   email: string;
@@ -44,6 +48,10 @@ export interface PlannedItem {
 export interface PlannedOrder {
   businessId: string;
   feeMode: FeeMode;
+  fulfilment: Fulfilment;
+  /** Pickup only: the seller's address as it was at checkout. */
+  pickupAddress: string | null;
+  shippingFeeKobo: number;
   subtotalKobo: number;
   platformFeeKobo: number;
   serviceFeeKobo: number;

@@ -1,3 +1,4 @@
+import type { OwnReviewView } from '../reviews/types.js';
 import { capabilities } from './rules.js';
 import type { EscrowRow } from './repository.js';
 import type { DisputeView, EscrowEvent, EscrowSummary, EscrowView, Party } from './types.js';
@@ -24,7 +25,7 @@ export function partyOf(r: Pick<EscrowRow, 'buyer_id' | 'owner_id'>, auth: { use
  * needs it (the agent must reach them); the agent's phone only shows once the money is in, so a lodge cannot be negotiated off the platform
  * before payment.
  */
-export function toView(r: EscrowRow, party: Party, events: EscrowEvent[], dispute: DisputeView | null, autoReleaseDays: number): EscrowView {
+export function toView(r: EscrowRow, party: Party, events: EscrowEvent[], dispute: DisputeView | null, autoReleaseDays: number, review: { view: OwnReviewView | null; canReview: boolean; canEdit: boolean }): EscrowView {
   const paid = !['pending_payment', 'cancelled'].includes(r.status);
   const fee = Number(r.platform_fee_kobo);
   const total = Number(r.total_kobo);
@@ -40,9 +41,10 @@ export function toView(r: EscrowRow, party: Party, events: EscrowEvent[], disput
     ...(party !== 'buyer' ? { platformFeeKobo: fee, sellerNetKobo: total - fee } : {}),
     paidAt: iso(r.paid_at), disputedAt: iso(r.disputed_at), releasedAt: iso(r.released_at), resolvedAt: iso(r.resolved_at), resolution: r.resolution,
     releasedKobo: Number(r.released_kobo), refundedKobo: Number(r.refunded_kobo), refundFailure: party === 'admin' ? r.refund_failure : null,
-    agent: { storeName: r.store_name, username: r.username, badge: r.badge, phone: paid || party !== 'buyer' ? r.agent_phone : null, whatsapp: paid || party !== 'buyer' ? r.agent_whatsapp : null },
+    agent: { storeName: r.store_name, username: r.username, logoUrl: r.logo_url, badge: r.badge, phone: paid || party !== 'buyer' ? r.agent_phone : null, whatsapp: paid || party !== 'buyer' ? r.agent_whatsapp : null },
     buyer: { name: r.contact_name, email: r.buyer_email, phone: r.contact_phone },
     events, dispute, autoReleaseDays,
-    can: capabilities(r.status, party, dispute, r.refund_status),
+    review: review.view,
+    can: { ...capabilities(r.status, party, dispute, r.refund_status), review: review.canReview, editReview: review.canEdit },
   };
 }

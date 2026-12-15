@@ -9,6 +9,9 @@ export const summaryResponse = z.object({
   pendingLodges: z.number().int(),
   openDisputes: z.number().int(),
   heldEscrows: z.number().int(),
+  /** What buyers paid that Quvex is holding right now: waiting for release, and frozen by a dispute. */
+  escrowHeldKobo: z.number().int(),
+  escrowDisputedKobo: z.number().int(),
   /** ID checks waiting for an admin, and roommate posts waiting for review. */
   pendingVerifications: z.number().int(),
   pendingRoommates: z.number().int(),

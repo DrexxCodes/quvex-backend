@@ -44,7 +44,7 @@ export const authService = {
   },
 
   /** Logo and cover. New files must be ones this user uploaded into their own folder; null clears the image. */
-  async updateStore(userId: string, patch: { logoUrl?: string | null | undefined; bannerUrl?: string | null | undefined }): Promise<Business> {
+  async updateStore(userId: string, patch: { logoUrl?: string | null | undefined; bannerUrl?: string | null | undefined; pickupAddress?: string | null | undefined }): Promise<Business> {
     const current = await authRepository.getBusinessByOwner(userId);
     if (!current) throw notFound('You do not have a store yet');
     if (current.status === 'banned') throw forbidden('This store is banned');

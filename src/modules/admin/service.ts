@@ -10,7 +10,7 @@ import { settingsService } from '../settings/service.js';
 /** Everything the admin overview needs in one call. */
 export const adminService = {
   async summary() {
-    const [pendingProducts, escalatedRefunds, paystack, settings, lodges, verifications, pendingRoommates, moderation] = await Promise.all([adminProductsRepository.countPending(), refundsRepository.countEscalated(), paystackConfigService.status(), settingsService.getAll(), escrowRepository.adminCounts(), verificationRepository.counts(), roommatesRepository.pendingCount(), moderationRepository.counts()]);
-    return { pendingProducts, escalatedRefunds, pendingLodges: lodges.pendingLodges, openDisputes: lodges.disputed, heldEscrows: lodges.held, pendingVerifications: verifications.pending ?? 0, pendingRoommates, openReports: moderation.openReports, suspendedBusinesses: moderation.suspendedBusinesses, paystack: { configured: paystack.configured, mode: paystack.mode }, settings };
+    const [pendingProducts, escalatedRefunds, paystack, settings, lodges, verifications, pendingRoommates, moderation, escrow] = await Promise.all([adminProductsRepository.countPending(), refundsRepository.countEscalated(), paystackConfigService.status(), settingsService.getAll(), escrowRepository.adminCounts(), verificationRepository.counts(), roommatesRepository.pendingCount(), moderationRepository.counts(), escrowRepository.heldTotals({ admin: true })]);
+    return { pendingProducts, escalatedRefunds, pendingLodges: lodges.pendingLodges, openDisputes: lodges.disputed, heldEscrows: lodges.held, escrowHeldKobo: escrow.heldKobo, escrowDisputedKobo: escrow.disputedKobo, pendingVerifications: verifications.pending ?? 0, pendingRoommates, openReports: moderation.openReports, suspendedBusinesses: moderation.suspendedBusinesses, paystack: { configured: paystack.configured, mode: paystack.mode }, settings };
   },
 };

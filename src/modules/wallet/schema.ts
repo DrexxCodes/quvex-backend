@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DAY_RE, MONTH_RE, isRealDay } from '../../lib/lagos.js';
+import { escrowHeldSchema } from '../escrow/schema.js';
 import { errorResponse } from '../settings/schema.js';
 
 export { errorResponse };
@@ -54,6 +55,8 @@ export const dayResponse = z.object({
 
 export const summaryResponse = z.object({
   balances: z.object({ withdrawableKobo: kobo, pendingKobo: kobo, heldKobo: kobo, withdrawnKobo: kobo, availableKobo: kobo, owedKobo: kobo }),
+  /** Lodge money paid but not yet released. Not part of the balances above until it is released. */
+  escrow: escrowHeldSchema,
   holdPeriodDays: z.number().int(),
   minWithdrawalKobo: kobo,
   feeMode: z.enum(['absorb', 'pass']),

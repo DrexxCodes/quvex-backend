@@ -1,5 +1,62 @@
 # Changelog
 
+## Account required to check out (15 Dec 2026)
+
+**Deploy only, no SQL.**
+
+- `POST /checkout` now needs a signed-in buyer (`preValidation: requireAuth`): guests get `401` before the body is validated. Admins still get `403`. `checkoutService.start` takes a non-null buyer, so every new order has a `buyer_id`.
+- `POST /checkout/verify` stays public so the Paystack return page works even if the session lapsed. Existing guest orders keep their signed tracking links.
+- Tests in `stage5-http.test.ts` now cover 401 for guests and bad tokens, 200 for a buyer, and the public verify route.
+
+## Reviews: editing, removal by admins, lodge reviews (14 Dec 2026)
+
+**Run `sql/049_review_edit_remove_lodge.sql` (after 048), then deploy.** It is idempotent. If you have not deployed 048 yet, run both.
+
+- **Editing.** New admin setting `reviewEditWindowHours` (default 48, 0 to 720, `0` turns editing off; key `review_edit_window_hours`). `PATCH /orders/:id/review` and `PATCH /escrows/:id/review` change the stars and words while the window is open, counted from the first post. The seller's rating is adjusted by the difference (`edit_seller_review`); an unchanged save changes nothing. Orders and bookings now return `can.editReview` and `review.editableUntil` / `editedAt`.
+- **Sellers cannot reply.** A review is not a comment thread, so nothing was built for this.
+- **Admin removal.** `GET /admin/businesses/:id/reviews` (scope `businesses.view`) lists every review of a store, removed ones too, with the reviewer's email and the order or booking number. `POST /admin/reviews/:id/remove` (scope `businesses.moderate`) takes one down with a required reason (3 to 300 characters). In one transaction: the review is hidden (kept, so the same order or booking cannot be reviewed again), the rating is recalculated (back to "no ratings" when the last one goes), an audit row `review.remove` is written on the store's history, and the reviewer gets a `review_removed` notification with the reason (in-app and push; guests have no account to notify). The buyer's order page shows "Your review was removed" with the reason; the seller never sees a removed review.
+- **Lodge reviews.** After a lodge booking is released (the student confirmed, the release window passed, or Quvex ruled for the agent) the student can review the agent: `POST /escrows/:id/review`, once per booking. A review now belongs to an order **or** a booking (`seller_reviews.escrow_id`). It lands on the same store rating and the same store reviews page; the public list says "Booked: {lodge}" and links the listing while it is live. Booking responses return `review`, `can.review` and `can.editReview`.
+- All rating changes now go through one function, `adjust_business_rating` (a delta in, the new average and count out), so a new review, an edit and a removal cannot disagree.
+- Public review items now say what they are (`kind: product | lodge`) and carry `lodgeSlug`.
+- **Tests:** `tests/reviews.db.test.ts` now has 14 tests (lodge reviews and which booking states allow them, editing and its window and the 0 setting, removal with the rating, the notification, the audit row, no re-review, the buyer and seller views, the last review going). The whole suite runs against Postgres: 761 pass; the 4 that fail (`chat-http` "is closed to admins" and three in `stage10.db`) fail on the untouched upload too.
+
+## Feature: seller ratings and reviews, and a setting for auto-confirming delivery (14 Dec 2026)
+
+**Run `sql/048_seller_reviews.sql` first** (it is idempotent). Then deploy.
+
+**Ratings**
+- A buyer rates the seller **once per order**, **after it is delivered or completed**: `POST /orders/:id/review` with `{ rating: 1-5, body?: string (max 1000) }`. Signed in, or with the order link token (guests). Errors: 404 (not your order), 422 `NOT_REVIEWABLE` (not delivered yet, or cancelled/refunded/disputed), 409 (already reviewed).
+- The review keeps a snapshot of what was bought. `GET /catalog/sellers/:username/reviews` (public, newest first, keyset paged) returns each review with those product names, linked only while the product is still listed, plus the store's current average and total. Reviewer names are shown as "Ada O.".
+- **How the average is kept.** The `businesses` row holds `rating_sum`, `rating_count` and `rating_avg` (one decimal, null until the first review). The function `submit_seller_review` stores the review and updates all three in one `UPDATE`: `avg = round((sum + stars) / (count + 1), 1)`. Reading a rating is one column; writing one never rescans reviews; its row lock makes concurrent reviews of one seller queue up and all be counted.
+  - It differs from "multiply the rounded average by the count, round, add, divide" on purpose: the stored average only has one decimal, so rebuilding the total from it drifts. With a realistic mix of stars the shortcut is already wrong at review 14 (4.3 instead of 4.2) and ends at 3.8 instead of 4.0 after 400 reviews (`tests/rating.test.ts`). Keeping the exact sum gives the same answer whenever the shortcut is right, and never drifts.
+- `rating` is now filled in on the storefront (`GET /catalog/sellers/:username`) and on the product page's seller block; it stays `null` until the first review.
+- Order detail (`GET /orders/:id`, track, seller order, admin lookup) now returns `review` (or null) and `can.review`.
+- The seller gets an in-app and push notification (`review_received`) with the stars and the review text. No email.
+
+**Auto-confirm delivery**
+- New admin setting `orderAutoConfirmDays` (default 7, 1 to 60; key `order_auto_confirm_days`). A delivered order that the buyer has neither confirmed nor raised a refund on for that many days is confirmed for them (status `completed`, timeline: "Confirmed automatically: no confirmation or problem reported within N days of delivery"). Orders with an open refund request, and orders still `shipped`, are never auto-confirmed. Before this the job reused the refund window, which still only controls how long a buyer can ask for a refund.
+
+**Tests**
+- New: `tests/rating.test.ts` (the rule, the drift, reviewer names) and `tests/reviews.db.test.ts` (delivered only, once per order, exact average step by step, 6 reviews at once, notification, service access rules, the public list and paging, the order response through its real schema, auto-confirm).
+- `tests/helpers/auth-stub.sql` now has `auth.sessions`, which `sql/046_devices.sql` needs: without it the whole database suite could not build.
+- Fixed tests that my escrow change (earlier today) broke: the admin summary and analytics mocks lacked the new escrow fields, and a hard-coded "20 settings" count (already stale) now reads the registry.
+- Four tests fail on the untouched upload as well and are not related: `chat-http` "is closed to admins", and three in `stage10.db` (link validation in `queue_notification`, and the email/push outbox).
+- Not built: editing or deleting a review, a seller reply, an admin tool to remove an abusive review, reviews for lodges.
+
+## Lodge bookings: the agent's logo (14 Dec 2026)
+
+- `GET /escrows/:id` (used by the student, agent and admin screens) now returns `agent.logoUrl` (the store's `logo_url`, or null). `escrowRepository` selects it with the rest of the booking. No SQL changes.
+
+## Feature: "In escrow" visible to sellers and admins (14 Dec 2026)
+
+**Why:** a lodge payment is held in escrow and only enters the seller's ledger when it is released (by design: a refund must never touch the books). Until then the seller wallet, the dashboard and the admin overview showed nothing, so a paid booking looked missing.
+
+- **Ledger rule is unchanged.** Nothing is posted early. This is a read-only figure, so withdrawals, fees, the hold period and refunds behave exactly as before.
+- `escrowRepository.heldTotals(scope)`: one aggregate over live escrows (`held`, `disputed`). Seller scope is **net of the Quvex fee** (`total - platform_fee`, what they get if released in full). Admin scope is the full amount buyers paid.
+- `GET /wallet/summary` now returns `escrow`. `GET /seller/analytics/overview` returns `escrow` too (current, not date ranged). `GET /admin/summary` returns `escrowHeldKobo` and `escrowDisputedKobo`.
+- New shared zod shape `escrowHeldSchema` (escrow module). No SQL changes, nothing to deploy to the database.
+- Payout notifications: no change. `transfer.success` already makes the seller a `payout_completed` notification through the `notify_withdrawal` trigger.
+
 ## Feature: PIN reset by notification, devices and sessions (13 Dec 2026)
 
 **Changed: forgot-PIN no longer sends an email**

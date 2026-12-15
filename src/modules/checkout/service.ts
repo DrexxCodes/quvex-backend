@@ -20,18 +20,18 @@ const isUniqueViolation = (err: unknown) => (err as { code?: string })?.code ===
 
 export const checkoutService = {
   /**
-   * Starts the one Paystack payment for a whole cart. Guests are welcome (buyer = null); admins cannot buy.
+   * Starts the one Paystack payment for a whole cart. The buyer must be signed in (the route answers 401 to guests); admins cannot buy.
    * Order of events, all decided by the SERVER from the lines alone (never from prices the browser sends):
    *  1. reprice and plan one order per seller, check stock and take the holds, all in one transaction
    *  2. open the Paystack checkout. If Paystack fails, the holds are released and the orders cancelled
    * A repeated click with the same idempotency key returns the same payment page.
    */
-  async start(buyer: AuthContext | null, input: CheckoutInput & { items: CartLineInput[] }): Promise<CheckoutStart> {
-    if (buyer?.role === 'admin') throw forbidden('Admin accounts cannot place orders. Use a buyer account.');
+  async start(buyer: AuthContext, input: CheckoutInput & { items: CartLineInput[] }): Promise<CheckoutStart> {
+    if (buyer.role === 'admin') throw forbidden('Admin accounts cannot place orders. Use a buyer account.');
 
     const existing = await repo.findByIdempotencyKey(input.idempotencyKey);
     if (existing) {
-      if (existing.buyer_id !== (buyer?.userId ?? null)) throw conflict('This checkout key is already in use. Please try again.');
+      if (existing.buyer_id !== buyer.userId) throw conflict('This checkout key is already in use. Please try again.');
       if (existing.status === 'pending' && existing.payment_status === 'pending' && existing.authorization_url) {
         return {
           checkoutId: existing.id, reference: existing.reference, authorizationUrl: existing.authorization_url, totalKobo: Number(existing.total_kobo),
@@ -53,11 +53,14 @@ export const checkoutService = {
       created = await repo.create({
         reference,
         idempotencyKey: input.idempotencyKey,
-        buyerId: buyer?.userId ?? null,
+        buyerId: buyer.userId,
         buyerEmail: input.contact.email,
-        buyerBusinessId: buyer?.business?.id ?? null,
+        buyerBusinessId: buyer.business?.id ?? null,
         contact: input.contact,
-        delivery: input.delivery,
+        fulfilment: input.fulfilment,
+        delivery: input.fulfilment === 'delivery' ? (input.delivery ?? null) : null,
+        shippingFeeKobo: settings.shippingFeeKobo,
+        singleSeller: true,
         lines: input.items,
         fees: { feePercentBps: settings.feePercentBps, feeFlatKobo: settings.feeFlatKobo },
         reservationMinutes: settings.reservationMinutes,
@@ -71,8 +74,10 @@ export const checkoutService = {
     }
 
     if (!created.ok) {
-      if (created.reason === 'below_minimum') throw unprocessable('BELOW_MINIMUM', 'Orders must be at least ₦100.');
-      throw new AppError(409, 'CART_CHANGED', 'Something in your cart changed. Please review it and try again.', { lines: created.lines });
+      if (created.reason === 'changed') throw new AppError(409, 'CART_CHANGED', 'Something in your cart changed. Please review it and try again.', { lines: created.lines });
+      if (created.reason === 'no_pickup') throw unprocessable('PICKUP_UNAVAILABLE', 'This seller has not set a pickup address. Choose delivery instead.');
+      if (created.reason === 'several_sellers') throw unprocessable('ONE_SELLER_ONLY', 'You can only buy from one seller at a time. Check out one store, then the next.');
+      throw unprocessable('BELOW_MINIMUM', 'Orders must be at least ₦100.');
     }
 
     try {

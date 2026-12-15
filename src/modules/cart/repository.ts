@@ -23,6 +23,7 @@ interface ProductRow {
   store_name: string;
   logo_url: string | null;
   fee_mode: 'absorb' | 'pass';
+  pickup_address: string | null;
 }
 
 interface ValueRow {
@@ -50,7 +51,7 @@ export async function loadCatalog(productIds: readonly string[], q: Queryable = 
             coalesce((select sum(r.quantity) from public.stock_reservations r
                        where r.product_id = p.id and r.variation_value_id is null and r.status = 'active' and r.expires_at > now()), 0)::text as held,
             (b.status <> 'banned' and coalesce(c.is_active, false)) as visible,
-            b.id as business_id, b.owner_id, b.username::text as username, b.store_name, b.logo_url, b.fee_mode
+            b.id as business_id, b.owner_id, b.username::text as username, b.store_name, b.logo_url, b.fee_mode, b.pickup_address
        from public.products p
        join public.businesses b on b.id = p.business_id
        left join public.categories c on c.id = p.category_id
@@ -61,7 +62,7 @@ export async function loadCatalog(productIds: readonly string[], q: Queryable = 
     out.set(r.id, {
       id: r.id, title: r.title, status: r.status, priceKobo: r.price_kobo === null ? null : Number(r.price_kobo), coverUrl: r.cover_url, sku: r.sku,
       trackQuantity: r.track_quantity, stockQuantity: r.stock_quantity, held: Number(r.held), visible: r.visible,
-      seller: { businessId: r.business_id, ownerId: r.owner_id, username: r.username, storeName: r.store_name, logoUrl: r.logo_url, feeMode: r.fee_mode },
+      seller: { businessId: r.business_id, ownerId: r.owner_id, username: r.username, storeName: r.store_name, logoUrl: r.logo_url, feeMode: r.fee_mode, pickupAddress: r.pickup_address },
       groups: [],
     });
   }

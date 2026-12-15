@@ -3,7 +3,7 @@ import { orderTotals } from '../../lib/fees.js';
 import { escapeLike } from '../../lib/sql.js';
 import type { FeeMode } from '../../lib/fees.js';
 import { db } from '../../providers/supabase/index.js';
-import type { DisputeMessage, DisputeOutcome, DisputeView, EscrowEvent, EscrowStatus, RefundStatus } from './types.js';
+import type { DisputeMessage, DisputeOutcome, DisputeView, EscrowEvent, EscrowHeld, EscrowStatus, RefundStatus } from './types.js';
 
 export interface EscrowRow {
   id: string;
@@ -51,6 +51,7 @@ export interface EscrowRow {
   username: string;
   agent_phone: string | null;
   agent_whatsapp: string | null;
+  logo_url: string | null;
   cursor_text: string;
 }
 
@@ -60,7 +61,7 @@ const COLUMNS = `e.id, e.escrow_number, e.listing_id, l.slug as listing_slug, e.
   e.fee_mode, e.platform_fee_kobo::text as platform_fee_kobo, e.service_fee_kobo::text as service_fee_kobo, e.total_kobo::text as total_kobo,
   e.contact_name, e.contact_phone, e.release_days, e.release_at, e.resolution, e.released_kobo::text as released_kobo, e.refunded_kobo::text as refunded_kobo,
   e.refund_status, e.refund_gateway_id, e.refund_failure, e.cancel_reason, e.paid_at, e.disputed_at, e.released_at, e.resolved_at, e.created_at,
-  b.store_name, b.badge, b.username::text as username, b.contact_phone as agent_phone, b.whatsapp as agent_whatsapp, e.created_at::text as cursor_text`;
+  b.store_name, b.badge, b.username::text as username, b.contact_phone as agent_phone, b.whatsapp as agent_whatsapp, b.logo_url, e.created_at::text as cursor_text`;
 const FROM = `from public.escrows e join public.businesses b on b.id = e.business_id join public.payments p on p.id = e.payment_id left join public.lodge_listings l on l.id = e.listing_id`;
 
 type Q = Pick<pg.Pool, 'query'>;
@@ -370,6 +371,24 @@ export const escrowRepository = {
   async expireListings(): Promise<number> {
     const { rows } = await db().query<{ n: number }>('select public.expire_lodge_listings() as n');
     return rows[0]?.n ?? 0;
+  },
+
+  /** One cheap aggregate over the (small) set of live escrows. Seller scope is net of the platform fee, admin scope is what buyers paid. */
+  async heldTotals(scope: { businessId: string } | { admin: true }): Promise<EscrowHeld> {
+    const seller = 'businessId' in scope;
+    const amount = seller ? '(total_kobo - platform_fee_kobo)' : 'total_kobo';
+    const { rows } = await db().query<{ held: string; disputed: string; held_n: number; disputed_n: number; next_release: Date | null }>(
+      `select coalesce(sum(${amount}) filter (where status = 'held'), 0)::text as held,
+              coalesce(sum(${amount}) filter (where status = 'disputed'), 0)::text as disputed,
+              (count(*) filter (where status = 'held'))::int as held_n,
+              (count(*) filter (where status = 'disputed'))::int as disputed_n,
+              min(release_at) filter (where status = 'held') as next_release
+         from public.escrows
+        where status in ('held', 'disputed')${seller ? ' and business_id = $1' : ''}`,
+      seller ? [scope.businessId] : [],
+    );
+    const r = rows[0];
+    return { heldKobo: Number(r?.held ?? 0), disputedKobo: Number(r?.disputed ?? 0), heldCount: r?.held_n ?? 0, disputedCount: r?.disputed_n ?? 0, nextReleaseAt: r?.next_release ? r.next_release.toISOString() : null };
   },
 
   async adminCounts(): Promise<{ disputed: number; held: number; refunds: number; pendingLodges: number }> {

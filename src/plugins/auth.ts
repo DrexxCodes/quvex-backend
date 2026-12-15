@@ -20,7 +20,7 @@ export const supabaseAuthResolver: AuthResolver = {
 
 /**
  * Fills `request.auth` from the Bearer token. It never rejects: guests simply have `auth = null`
- * (guest checkout is allowed). Routes opt in to protection with `app.requireAuth` / `requireRole`.
+ * (guests can browse, but checkout needs an account). Routes opt in to protection with `app.requireAuth` / `requireRole`.
  */
 export default fp<{ resolver?: AuthResolver }>(
   async (app, opts) => {

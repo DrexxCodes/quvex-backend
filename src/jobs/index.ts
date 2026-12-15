@@ -82,7 +82,7 @@ export async function reconcileCheckouts(graceMinutes = 5): Promise<number> {
 
 export async function autoCompleteOrders(): Promise<number> {
   const settings = await settingsService.getAll();
-  return ordersRepository.autoComplete(settings.refundWindowDays, 200);
+  return ordersRepository.autoComplete(settings.orderAutoConfirmDays, 200);
 }
 
 /** Lodge sweeps: release held money whose window ended, close unpaid bookings, send refunds that never left, expire old listings. */

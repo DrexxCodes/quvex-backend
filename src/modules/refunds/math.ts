@@ -24,7 +24,7 @@ export type RefundCalc = { ok: true; amountKobo: Kobo; completesOrder: boolean }
  */
 export function calculateRefund(
   /** `serviceFeeClaimedKobo`: the part of the service fee already inside refunds that are open or paid (their amount minus the goods they cover). */
-  order: { subtotalKobo: Kobo; serviceFeeKobo: Kobo; serviceFeeClaimedKobo: Kobo },
+  order: { subtotalKobo: Kobo; serviceFeeKobo: Kobo; serviceFeeClaimedKobo: Kobo; /** Flat shipping fee that was charged (0 for pickup). Returned only by the refund that covers the whole order. */ shippingFeeKobo?: Kobo },
   items: readonly RefundableItem[],
   selection: readonly RefundSelection[],
 ): RefundCalc {
@@ -55,7 +55,8 @@ export function calculateRefund(
     fee = completesOrder ? left : Math.floor((order.serviceFeeKobo * goods) / order.subtotalKobo);
     fee = Math.max(0, Math.min(fee, left));
   }
-  const amountKobo = goods + fee;
+  const shipping = completesOrder ? (order.shippingFeeKobo ?? 0) : 0;
+  const amountKobo = goods + fee + shipping;
   if (amountKobo <= 0) return { ok: false, message: 'Nothing to refund' };
   return { ok: true, amountKobo, completesOrder };
 }

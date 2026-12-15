@@ -55,6 +55,8 @@ export const ROUTE_SCOPES: Readonly<Record<string, string>> = {
   'POST /admin/businesses/:id/suspend': 'businesses.moderate',
   'POST /admin/businesses/:id/ban': 'businesses.moderate',
   'POST /admin/businesses/:id/restore': 'businesses.moderate',
+  'GET /admin/businesses/:id/reviews': 'businesses.view',
+  'POST /admin/reviews/:id/remove': 'businesses.moderate',
 
   'GET /admin/refunds': 'refunds.view',
   'GET /admin/orders/lookup': 'refunds.view',

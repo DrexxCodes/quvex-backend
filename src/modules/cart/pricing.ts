@@ -85,6 +85,7 @@ export function buildQuote(
   lines: readonly QuoteLine[],
   feeModeOf: (businessId: string) => 'absorb' | 'pass',
   fees: { feePercentBps: number; feeFlatKobo: number },
+  delivery: { shippingFeeKobo: number; pickupAddressOf: (businessId: string) => string | null } = { shippingFeeKobo: 0, pickupAddressOf: () => null },
 ): Quote {
   const bySeller = new Map<string, QuoteLine[]>();
   for (const l of lines) bySeller.set(l.seller.businessId, [...(bySeller.get(l.seller.businessId) ?? []), l]);
@@ -94,7 +95,7 @@ export function buildQuote(
     const mode = feeModeOf(group[0]!.seller.businessId);
     // a store with nothing priced (all lines unavailable) has no fee to show
     const t = subtotal > 0 ? orderTotals(subtotal, mode, fees.feePercentBps, fees.feeFlatKobo) : { serviceFeeKobo: 0, totalKobo: 0 };
-    return { seller: group[0]!.seller, feeMode: mode, lines: group, subtotalKobo: subtotal, serviceFeeKobo: t.serviceFeeKobo, totalKobo: t.totalKobo };
+    return { seller: group[0]!.seller, feeMode: mode, pickupAddress: delivery.pickupAddressOf(group[0]!.seller.businessId), lines: group, subtotalKobo: subtotal, serviceFeeKobo: t.serviceFeeKobo, totalKobo: t.totalKobo };
   });
 
   return {
@@ -103,6 +104,7 @@ export function buildQuote(
     subtotalKobo: groups.reduce((n, g) => n + g.subtotalKobo, 0),
     serviceFeeKobo: groups.reduce((n, g) => n + g.serviceFeeKobo, 0),
     totalKobo: groups.reduce((n, g) => n + g.totalKobo, 0),
+    shippingFeeKobo: delivery.shippingFeeKobo,
     payable: lines.length > 0 && lines.every((l) => l.issues.length === 0),
   };
 }

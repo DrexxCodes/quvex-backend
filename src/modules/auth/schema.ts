@@ -40,6 +40,7 @@ export const businessSchema = z.object({
   contactPhone: z.string(),
   contactEmail: z.string().nullable(),
   whatsapp: z.string().nullable(),
+  pickupAddress: z.string().nullable(),
   createdAt: z.string(),
 });
 
@@ -76,6 +77,8 @@ export const updateStoreBody = z
   .object({
     logoUrl: z.url().max(500).nullable().optional(),
     bannerUrl: z.url().max(500).nullable().optional(),
+    /** Where buyers collect pickup orders. `null` switches pickup off for the store. */
+    pickupAddress: z.string().trim().min(5, 'Enter the full address').max(200).nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 

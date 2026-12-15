@@ -1,3 +1,5 @@
+import type { EscrowHeld } from '../escrow/types.js';
+
 export interface Range {
   from: string;
   to: string;
@@ -47,4 +49,6 @@ export interface Overview {
   orderStatus: Array<{ status: string; count: number }>;
   categories: CategoryShare[];
   topProducts: TopProduct[];
+  /** Lodge money paid but not yet released. Right now, not for the range: it is not part of the totals above until it is released. */
+  escrow: EscrowHeld;
 }

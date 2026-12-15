@@ -13,6 +13,9 @@ export const SELLER_TRANSITIONS: Record<SellerAction, { from: OrderStatus; to: O
 /** Statuses a buyer can confirm receipt from: it has left the seller. */
 export const CONFIRMABLE: readonly OrderStatus[] = ['shipped', 'delivered'];
 
+/** Statuses where the buyer can rate the seller: the order has been delivered. */
+export const REVIEWABLE: readonly OrderStatus[] = ['delivered', 'completed'];
+
 export const nextSellerAction = (s: OrderStatus): SellerAction | null =>
   (SELLER_ACTIONS.find((a) => SELLER_TRANSITIONS[a].from === s) ?? null);
 

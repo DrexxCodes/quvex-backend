@@ -13730,7 +13730,7 @@
     },
     "/checkout": {
       "post": {
-        "summary": "Start the one Paystack payment for a cart. Splits into one order per seller, holds the stock, returns the payment page. Same idempotency key returns the same payment page",
+        "summary": "Start the one Paystack payment for a cart. Signed in only. Splits into one order per seller, holds the stock, returns the payment page. Same idempotency key returns the same payment page",
         "tags": [
           "checkout"
         ],
@@ -13947,6 +13947,42 @@
               }
             }
           },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {},
+                        "requestId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "403": {
             "description": "Default Response",
             "content": {
@@ -14127,7 +14163,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/checkout/verify": {

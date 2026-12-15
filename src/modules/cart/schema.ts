@@ -43,6 +43,7 @@ export const quoteResponse = z.object({
       z.object({
         seller,
         feeMode: z.enum(['absorb', 'pass']),
+        pickupAddress: z.string().nullable(),
         lines: z.array(quoteLine),
         subtotalKobo: z.number().int(),
         serviceFeeKobo: z.number().int(),
@@ -53,6 +54,7 @@ export const quoteResponse = z.object({
     subtotalKobo: z.number().int(),
     serviceFeeKobo: z.number().int(),
     totalKobo: z.number().int(),
+    shippingFeeKobo: z.number().int(),
     payable: z.boolean(),
   }),
 });

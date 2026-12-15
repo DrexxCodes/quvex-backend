@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthContext } from '../src/modules/auth/types.js';
 import type { SellerProduct } from '../src/modules/products/types.js';
+import { SETTING_FIELDS } from '../src/modules/settings/registry.js';
 
 process.env.LOG_LEVEL = 'silent';
 process.env.SECRET_ENCRYPTION_KEY = 'a-very-long-passphrase-for-tests-1234567890';
@@ -28,7 +29,7 @@ const m = vi.hoisted(() => ({
 vi.mock('../src/modules/verification/repository.js', () => ({ verificationRepository: { counts: async () => ({ pending: 5 }) } }));
 vi.mock('../src/modules/roommates/repository.js', () => ({ roommatesRepository: { pendingCount: async () => 2 } }));
 vi.mock('../src/modules/moderation/repository.js', () => ({ moderationRepository: { counts: async () => ({ openReports: 6, suspendedBusinesses: 1 }) } }));
-vi.mock('../src/modules/escrow/repository.js', () => ({ escrowRepository: { adminCounts: async () => ({ disputed: 2, held: 4, refunds: 0, pendingLodges: 1 }) } }));
+vi.mock('../src/modules/escrow/repository.js', () => ({ escrowRepository: { adminCounts: async () => ({ disputed: 2, held: 4, refunds: 0, pendingLodges: 1 }), heldTotals: async () => ({ heldKobo: 900_000, disputedKobo: 100_000, heldCount: 4, disputedCount: 2, nextReleaseAt: null }) } }));
 vi.mock('../src/modules/settings/repository.js', () => ({ settingsRepository: m.settingsRepo }));
 vi.mock('../src/modules/payments/secrets.repository.js', () => ({ secretsRepository: m.secrets }));
 vi.mock('../src/modules/payments/repository.js', () => ({ paymentsRepository: m.payments }));
@@ -93,7 +94,7 @@ describe('settings http', () => {
   it('admin reads every setting, defaults filling gaps', async () => {
     const res = await call('GET', '/admin/settings', 'tok-admin');
     expect(res.statusCode).toBe(200);
-    expect(Object.keys(res.json().settings)).toHaveLength(20);
+    expect(Object.keys(res.json().settings)).toHaveLength(SETTING_FIELDS.length);
     expect(res.json().settings.payoutFeePayer).toBe('seller');
   });
 
@@ -203,7 +204,7 @@ describe('approval queue http', () => {
   it('summary: waiting count, Paystack state, settings', async () => {
     m.admin.countPending.mockResolvedValue(3);
     m.secrets.meta.mockResolvedValue([{ name: 'paystack_secret_key', hint: 'sk_test_••••••••aaaa', updatedAt: new Date() }]);
-    expect((await call('GET', '/admin/summary', 'tok-admin')).json()).toMatchObject({ pendingProducts: 3, escalatedRefunds: 2, pendingLodges: 1, openDisputes: 2, heldEscrows: 4, pendingVerifications: 5, pendingRoommates: 2, openReports: 6, suspendedBusinesses: 1, paystack: { configured: true, mode: 'test' }, settings: { holdPeriodDays: 3 } });
+    expect((await call('GET', '/admin/summary', 'tok-admin')).json()).toMatchObject({ pendingProducts: 3, escalatedRefunds: 2, pendingLodges: 1, openDisputes: 2, heldEscrows: 4, escrowHeldKobo: 900_000, escrowDisputedKobo: 100_000, pendingVerifications: 5, pendingRoommates: 2, openReports: 6, suspendedBusinesses: 1, paystack: { configured: true, mode: 'test' }, settings: { holdPeriodDays: 3 } });
   });
 });
 

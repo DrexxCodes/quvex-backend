@@ -37,6 +37,8 @@ export interface CatalogSeller {
   storeName: string;
   logoUrl: string | null;
   feeMode: FeeMode;
+  /** Where a buyer collects. Null = the seller has not set one, so pickup is not offered for this store. */
+  pickupAddress: string | null;
 }
 
 export interface CatalogProduct {
@@ -96,6 +98,8 @@ export interface QuoteLine {
 export interface QuoteGroup {
   seller: QuoteLine['seller'];
   feeMode: FeeMode;
+  /** Pickup address of this store, or null when pickup is not offered. */
+  pickupAddress: string | null;
   lines: QuoteLine[];
   subtotalKobo: number;
   serviceFeeKobo: number;
@@ -107,7 +111,10 @@ export interface Quote {
   itemCount: number;
   subtotalKobo: number;
   serviceFeeKobo: number;
+  /** Goods plus service fee. The shipping fee is not in here: it is added at checkout only when the buyer picks delivery. */
   totalKobo: number;
+  /** The flat fee one seller order costs when delivered (set by an admin). */
+  shippingFeeKobo: number;
   /** True when every line can be bought as it is. Checkout refuses anything else. */
   payable: boolean;
 }

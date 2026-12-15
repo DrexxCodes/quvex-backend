@@ -7,6 +7,8 @@ import { auditRepository } from '../audit/repository.js';
 import type { AuthContext } from '../auth/types.js';
 import { paystackConfigService, paystackFactory } from '../payments/paystack.service.js';
 import { settingsService } from '../settings/service.js';
+import { reviewsRepository } from '../reviews/repository.js';
+import { canEditReview, ownReviewView } from '../reviews/rules.js';
 import { issueEscrowRefund } from './refund.js';
 import { escrowRepository as repo } from './repository.js';
 import type { EscrowRow } from './repository.js';
@@ -121,8 +123,11 @@ export const escrowService = {
     const row = await repo.get(id);
     const party = row ? partyOf(row, auth) : null;
     if (!row || !party) throw notFound('Booking not found');
-    const [events, dispute, settings] = await Promise.all([repo.events(id), repo.dispute(id), settingsService.getAll()]);
-    return toView(row, party, events, dispute, settings.lodgeAutoReleaseDays);
+    const [events, dispute, settings, reviewRow] = await Promise.all([repo.events(id), repo.dispute(id), settingsService.getAll(), reviewsRepository.forEscrow(id)]);
+    const hours = settings.reviewEditWindowHours;
+    // the student can rate the agent once the lodge booking is released (they got the lodge, or Quvex ruled for the agent)
+    const review = { view: ownReviewView(reviewRow, party, hours), canReview: party === 'buyer' && row.status === 'released' && !reviewRow, canEdit: party === 'buyer' && canEditReview(reviewRow, hours) };
+    return toView(row, party, events, dispute, settings.lodgeAutoReleaseDays, review);
   },
 
   async listMine(userId: string, limit: number, cursor: string | undefined): Promise<{ items: EscrowSummary[]; nextCursor: string | null }> {

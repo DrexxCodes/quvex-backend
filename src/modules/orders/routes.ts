@@ -49,7 +49,7 @@ export default async function ordersRoutes(app: FastifyInstance) {
   r.get('/seller/orders', {
     ...seller,
     schema: { tags: ['seller-orders'], summary: 'My store orders: status tab, search by order number or buyer, counts per status, keyset pages', ...secured, querystring: sellerListQuery, response: { 200: sellerListResponse, ...fail } },
-    handler: async (req) => ordersService.listForSeller(req.auth!.business!.id, { status: req.query.status, q: req.query.q, limit: req.query.limit, cursor: req.query.cursor }),
+    handler: async (req) => ordersService.listForSeller(req.auth!.business!.id, { status: req.query.status, fulfilment: req.query.fulfilment, q: req.query.q, limit: req.query.limit, cursor: req.query.cursor }),
   });
 
   r.get('/seller/orders/:id', {

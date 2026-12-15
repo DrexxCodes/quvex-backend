@@ -1,8 +1,9 @@
 import { notFound } from '../../lib/errors.js';
+import { ratingView } from '../../lib/rating.js';
 import { db } from '../../providers/supabase/index.js';
 import { loadCatalog } from '../cart/repository.js';
 
-/** The seller block on a product page. `rating` stays null until verified-purchase reviews ship. */
+/** The seller block on a product page. `rating` is null until the seller has a review. */
 export interface SellerBrief {
   username: string;
   storeName: string;
@@ -67,8 +68,8 @@ export async function getProductDetail(id: string): Promise<ProductDetail> {
       [id],
     ),
     db().query<{ id: string; kind: 'image' | 'video'; url: string }>(`select id, kind::text as kind, url from public.product_media where product_id = $1 order by sort_order, created_at, id`, [id]),
-    db().query<{ kind: SellerBrief['kind']; badge: SellerBrief['badge']; status: string; joined_at: string; product_count: number }>(
-      `select b.kind::text as kind, b.badge, b.status::text as status, b.created_at::text as joined_at,
+    db().query<{ kind: SellerBrief['kind']; badge: SellerBrief['badge']; status: string; joined_at: string; product_count: number; rating_avg: string | null; rating_count: number }>(
+      `select b.kind::text as kind, b.badge, b.status::text as status, b.created_at::text as joined_at, b.rating_avg::text as rating_avg, b.rating_count,
               (select count(*)::int from public.products p join public.categories c on c.id = p.category_id where p.business_id = b.id and p.status in ('active', 'sold_out') and c.is_active) as product_count
          from public.businesses b where b.id = $1`,
       [cat.seller.businessId],
@@ -86,7 +87,7 @@ export async function getProductDetail(id: string): Promise<ProductDetail> {
     category: r.category_slug ? { id: r.category_id, name: r.category_name ?? '', slug: r.category_slug } : null,
     seller: {
       username: cat.seller.username, storeName: cat.seller.storeName, logoUrl: cat.seller.logoUrl, kind: sr.kind, active: sr.status === 'active',
-      badge: sr.badge, joinedAt: sr.joined_at, productCount: sr.product_count, rating: null,
+      badge: sr.badge, joinedAt: sr.joined_at, productCount: sr.product_count, rating: ratingView(sr.rating_avg, sr.rating_count),
     },
     groups: cat.groups.map((g) => ({
       id: g.id, name: g.name, required: g.required,

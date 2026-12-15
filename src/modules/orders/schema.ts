@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { errorResponse } from '../cart/schema.js';
+import { ownReview as orderReview } from '../reviews/shapes.js';
 
 export { errorResponse };
 
@@ -13,6 +14,7 @@ export const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(50
 
 export const sellerListQuery = listQuery.extend({
   status: z.enum(['paid', 'processing', 'shipped', 'delivered', 'completed', 'cancelled', 'refunded', 'disputed']).optional(),
+  fulfilment: z.enum(['pickup', 'delivery']).optional(),
   q: z.string().trim().max(80).optional(),
 });
 
@@ -29,26 +31,34 @@ const refundView = z.object({
 export { refundView };
 
 export const orderSummary = z.object({
-  id: z.uuid(), orderNumber: z.string(), checkoutId: z.uuid(), checkoutNumber: z.string(), status: z.string(), storeName: z.string(), storeBadge: z.enum(['student', 'merchant', 'lodge_agent', 'alumni']).nullable(), totalKobo: z.number().int(), refundedKobo: z.number().int(),
+  id: z.uuid(), orderNumber: z.string(), checkoutId: z.uuid(), checkoutNumber: z.string(), status: z.string(), storeName: z.string(), storeBadge: z.enum(['student', 'merchant', 'lodge_agent', 'alumni']).nullable(), totalKobo: z.number().int(), refundedKobo: z.number().int(), fulfilment: z.enum(['delivery', 'pickup']), shippingFeeKobo: z.number().int(),
   itemCount: z.number().int(), firstItem: z.string().nullable(), firstCover: z.string().nullable(), openRefunds: z.number().int(), createdAt: z.string(),
   buyerEmail: z.string().optional(), contactName: z.string().optional(),
 });
 
 export const orderDetail = z.object({
   id: z.uuid(), orderNumber: z.string(), checkoutId: z.uuid(), checkoutNumber: z.string(), status: z.string(), storeName: z.string(), storeBadge: z.enum(['student', 'merchant', 'lodge_agent', 'alumni']).nullable(),
-  subtotalKobo: z.number().int(), serviceFeeKobo: z.number().int(), totalKobo: z.number().int(), refundedKobo: z.number().int(),
+  subtotalKobo: z.number().int(), serviceFeeKobo: z.number().int(), shippingFeeKobo: z.number().int(), totalKobo: z.number().int(), refundedKobo: z.number().int(),
+  fulfilment: z.enum(['delivery', 'pickup']), pickupAddress: z.string().nullable(),
   trackingNote: z.string().nullable(), createdAt: z.string(), paidAt: z.string().nullable(), shippedAt: z.string().nullable(), deliveredAt: z.string().nullable(), completedAt: z.string().nullable(),
   contact: z.object({ name: z.string(), email: z.string(), phone: z.string() }),
-  delivery: z.object({ address: z.string(), city: z.string(), state: z.string(), landmark: z.string().nullable(), note: z.string().nullable() }),
+  /** Null for a pickup order. */
+  delivery: z.object({ address: z.string(), city: z.string(), state: z.string(), landmark: z.string().nullable(), note: z.string().nullable() }).nullable(),
   items: z.array(z.object({
     id: z.uuid(), productId: z.uuid().nullable(), title: z.string(), coverUrl: z.string().nullable(), sku: z.string().nullable(), quantity: z.number().int(),
     unitPriceKobo: z.number().int(), lineTotalKobo: z.number().int(), selections: selection, refundedQuantity: z.number().int(),
   })),
   events: z.array(z.object({ id: z.uuid(), kind: z.string(), message: z.string(), actorRole: z.string().nullable(), createdAt: z.string() })),
   refunds: z.array(refundView),
-  /** Seller view only: what the seller receives for this order (subtotal minus the platform fee). */
+  /** The buyer's rating of the seller for this order, once given. */
+  review: orderReview.nullable(),
+  /** Seller view only: what the seller receives for this order (everything the buyer paid, shipping included, minus the platform fee). */
   sellerNetKobo: z.number().int().optional(),
   can: z.object({
+    /** The buyer may rate the seller now (delivered, not rated yet). */
+    review: z.boolean(),
+    /** The buyer may change their review now (inside the admin's edit window). */
+    editReview: z.boolean(),
     confirmReceived: z.boolean(),
     requestRefund: z.boolean(),
     refundWindowEndsAt: z.string().nullable(),
@@ -57,6 +67,6 @@ export const orderDetail = z.object({
 });
 
 export const orderListResponse = z.object({ items: z.array(orderSummary), nextCursor: z.string().nullable() });
-export const sellerListResponse = orderListResponse.extend({ counts: z.record(z.string(), z.number().int()) });
+export const sellerListResponse = orderListResponse.extend({ counts: z.record(z.string(), z.number().int()), fulfilmentCounts: z.object({ pickup: z.number().int(), delivery: z.number().int() }) });
 export const orderResponse = z.object({ order: orderDetail });
 export const trackResponse = z.object({ orders: z.array(orderDetail) });

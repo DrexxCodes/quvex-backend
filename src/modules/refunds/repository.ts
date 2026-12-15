@@ -108,7 +108,7 @@ export const refundsRepository = {
     try {
       await client.query('begin');
       const o = await client.query(
-        `select status::text as status, subtotal_kobo::text as subtotal, service_fee_kobo::text as fee, paid_at, delivered_at
+        `select status::text as status, subtotal_kobo::text as subtotal, service_fee_kobo::text as fee, shipping_fee_kobo::text as shipping, paid_at, delivered_at
            from public.orders where id = $1 for update`,
         [n.orderId],
       );
@@ -147,7 +147,7 @@ export const refundsRepository = {
         n.selection === 'all'
           ? refundable_items.filter((i) => i.quantity - i.claimedQuantity > 0).map((i) => ({ orderItemId: i.id, quantity: i.quantity - i.claimedQuantity }))
           : n.selection;
-      const calc = calculateRefund({ subtotalKobo: Number(order.subtotal), serviceFeeKobo: Number(order.fee), serviceFeeClaimedKobo }, refundable_items, selection);
+      const calc = calculateRefund({ subtotalKobo: Number(order.subtotal), serviceFeeKobo: Number(order.fee), serviceFeeClaimedKobo, shippingFeeKobo: Number(order.shipping) }, refundable_items, selection);
       if (!calc.ok) {
         await client.query('rollback');
         return { ok: false, code: 'INVALID_SELECTION', message: calc.message };

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DAY_RE, isRealDay } from '../../lib/lagos.js';
+import { escrowHeldSchema } from '../escrow/schema.js';
 import { errorResponse } from '../settings/schema.js';
 
 export { errorResponse };
@@ -20,4 +21,5 @@ export const overviewResponse = z.object({
   orderStatus: z.array(z.object({ status: z.string(), count: z.number().int() })),
   categories: z.array(z.object({ name: z.string(), revenueKobo: kobo, share: z.number() })),
   topProducts: z.array(z.object({ productId: z.uuid().nullable(), title: z.string(), coverUrl: z.string().nullable(), units: z.number().int(), revenueKobo: kobo })),
+  escrow: escrowHeldSchema,
 });

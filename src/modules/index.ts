@@ -25,6 +25,7 @@ import adminProductsRoutes from './products/admin.routes.js';
 import productsRoutes from './products/routes.js';
 import refundsRoutes from './refunds/routes.js';
 import referralsRoutes from './referrals/routes.js';
+import reviewsRoutes from './reviews/routes.js';
 import sellersRoutes from './sellers/routes.js';
 import settingsRoutes from './settings/routes.js';
 import usersRoutes from './users/routes.js';
@@ -61,6 +62,7 @@ export async function registerModules(app: FastifyInstance) {
   await app.register(lodgesRoutes);
   await app.register(adminLodgesRoutes);
   await app.register(escrowRoutes);
+  await app.register(reviewsRoutes);
   await app.register(moderationRoutes);
   await app.register(chatRoutes);
   await app.register(notificationsRoutes);

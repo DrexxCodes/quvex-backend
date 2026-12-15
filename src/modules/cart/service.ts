@@ -16,7 +16,8 @@ export const cartService = {
   async quote(lines: readonly CartLineInput[], buyerBusinessId: string | null = null): Promise<Quote> {
     const [{ lines: priced, catalog }, settings] = await Promise.all([priceLines(lines, buyerBusinessId), settingsService.getAll()]);
     const feeMode = (businessId: string) => [...catalog.values()].find((p) => p.seller.businessId === businessId)?.seller.feeMode ?? 'absorb';
-    return buildQuote(priced, feeMode, { feePercentBps: settings.feePercentBps, feeFlatKobo: settings.feeFlatKobo });
+    const pickupAddressOf = (businessId: string) => [...catalog.values()].find((p) => p.seller.businessId === businessId)?.seller.pickupAddress ?? null;
+    return buildQuote(priced, feeMode, { feePercentBps: settings.feePercentBps, feeFlatKobo: settings.feeFlatKobo }, { shippingFeeKobo: settings.shippingFeeKobo, pickupAddressOf });
   },
 
   get: (userId: string) => cartRepository.get(userId),

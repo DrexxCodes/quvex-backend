@@ -18,6 +18,9 @@ export interface OrderRow {
   subtotal_kobo: string;
   platform_fee_kobo: string;
   service_fee_kobo: string;
+  shipping_fee_kobo: string;
+  fulfilment: 'delivery' | 'pickup';
+  pickup_address: string | null;
   total_kobo: string;
   refunded_kobo: string;
   fee_mode: string;
@@ -33,9 +36,9 @@ export interface OrderRow {
   created_at_text: string;
   contact_name: string;
   contact_phone: string;
-  delivery_address: string;
-  delivery_city: string;
-  delivery_state: string;
+  delivery_address: string | null;
+  delivery_city: string | null;
+  delivery_state: string | null;
   delivery_landmark: string | null;
   delivery_note: string | null;
   open_refunds: number;
@@ -70,6 +73,7 @@ export interface OrderEventRow {
 const SELECT = `
   select o.id, o.order_number, o.checkout_id, c.checkout_number, o.business_id, b.store_name, b.badge as store_badge, o.buyer_id, o.buyer_email::text as buyer_email, o.status::text as status,
          o.subtotal_kobo::text as subtotal_kobo, o.platform_fee_kobo::text as platform_fee_kobo, o.service_fee_kobo::text as service_fee_kobo,
+         o.shipping_fee_kobo::text as shipping_fee_kobo, o.fulfilment, o.pickup_address,
          o.total_kobo::text as total_kobo, o.refunded_kobo::text as refunded_kobo, o.fee_mode, o.tracking_note, o.cancel_reason,
          o.paid_at, o.processing_at, o.shipped_at, o.delivered_at, o.completed_at, o.cancelled_at, o.created_at, o.created_at::text as created_at_text,
          c.contact_name, c.contact_phone, c.delivery_address, c.delivery_city, c.delivery_state, c.delivery_landmark, c.delivery_note,
@@ -137,12 +141,16 @@ export const ordersRepository = {
     return page(rows, limit);
   },
 
-  async listForSeller(businessId: string, opts: { status?: OrderStatus | undefined; q?: string | undefined; limit: number; cursor?: string | undefined }) {
+  async listForSeller(businessId: string, opts: { status?: OrderStatus | undefined; fulfilment?: 'delivery' | 'pickup' | undefined; q?: string | undefined; limit: number; cursor?: string | undefined }) {
     const params: unknown[] = [businessId, opts.limit + 1];
     const where = [`o.business_id = $1`, `o.status <> 'pending_payment'`];
     if (opts.status) {
       params.push(opts.status);
       where.push(`o.status = $${params.length}::public.order_status`);
+    }
+    if (opts.fulfilment) {
+      params.push(opts.fulfilment);
+      where.push(`o.fulfilment = $${params.length}`);
     }
     if (opts.q) {
       params.push(`%${opts.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
@@ -155,6 +163,16 @@ export const ordersRepository = {
     }
     const { rows } = await db().query<OrderRow>(`${SELECT} where ${where.join(' and ')} order by o.created_at desc, o.id desc limit $2`, params);
     return page(rows, opts.limit);
+  },
+
+  /** Paid orders still to be handed over, split by how the buyer chose to get them. */
+  async fulfilmentCounts(businessId: string): Promise<{ pickup: number; delivery: number }> {
+    const { rows } = await db().query<{ fulfilment: 'pickup' | 'delivery'; n: number }>(
+      `select fulfilment, count(*)::int as n from public.orders where business_id = $1 and status in ('paid', 'processing', 'shipped') group by fulfilment`,
+      [businessId],
+    );
+    const by = Object.fromEntries(rows.map((r) => [r.fulfilment, r.n]));
+    return { pickup: by.pickup ?? 0, delivery: by.delivery ?? 0 };
   },
 
   async sellerCounts(businessId: string): Promise<Record<string, number>> {
@@ -224,7 +242,7 @@ export const ordersRepository = {
   },
 
   /**
-   * Job: delivered orders past the refund window with no open refund become completed.
+   * Job: delivered orders that the buyer neither confirmed nor complained about (no open refund) within `windowDays` are confirmed for them.
    * Shipped orders are never auto-completed (the seller must mark them delivered first).
    */
   async autoComplete(windowDays: number, limit: number): Promise<number> {
@@ -237,7 +255,7 @@ export const ordersRepository = {
        ), up as (
          update public.orders o set status = 'completed', completed_at = now(), updated_at = now() from due where o.id = due.id returning o.id
        )
-       insert into public.order_events (order_id, kind, message, actor_role) select id, 'order_completed', 'Completed automatically after the refund window', 'system' from up`,
+       insert into public.order_events (order_id, kind, message, actor_role) select id, 'order_completed', 'Confirmed automatically: no confirmation or problem reported within ' || $1::int || ' days of delivery', 'system' from up`,
       [windowDays, limit],
     );
     return rowCount ?? 0;

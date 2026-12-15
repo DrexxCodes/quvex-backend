@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ALL_SCOPES } from '../src/modules/iam/scopes.js';
 import type { AuthContext } from '../src/modules/auth/types.js';
+import type { iamService } from '../src/modules/iam/service.js';
 
 process.env.LOG_LEVEL = 'silent';
 process.env.SECRET_ENCRYPTION_KEY = 'a-very-long-passphrase-for-tests-1234567890';
@@ -25,7 +26,7 @@ const m = vi.hoisted(() => ({
   referrals: { mine: vi.fn(), generate: vi.fn(), check: vi.fn(), claim: vi.fn(), adminList: vi.fn(), adminDetail: vi.fn(), adminSignups: vi.fn() },
   products: { queue: vi.fn() },
 }));
-vi.mock('../src/modules/iam/service.js', async (orig) => ({ iamService: { ...(await orig<typeof import('../src/modules/iam/service.js')>()).iamService, list: m.iam.list, add: m.iam.add, update: m.iam.update, remove: m.iam.remove } }));
+vi.mock('../src/modules/iam/service.js', async (orig) => ({ iamService: { ...(await orig<{ iamService: typeof iamService }>()).iamService, list: m.iam.list, add: m.iam.add, update: m.iam.update, remove: m.iam.remove } }));
 vi.mock('../src/modules/referrals/service.js', () => ({ referralsService: m.referrals }));
 vi.mock('../src/modules/auth/repository.js', () => ({ authRepository: { loadContext: async () => null, usernameTaken: async () => false } }));
 

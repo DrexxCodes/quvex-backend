@@ -24,15 +24,20 @@ export const checkoutBody = z
       email: z.email().trim().toLowerCase().max(254),
       phone,
     }),
-    delivery: z.object({
-      address: text(5, 200, 'Address'),
-      city: text(2, 80, 'City'),
-      state: text(2, 60, 'State'),
-      landmark: z.string().trim().max(120).optional(),
-      note: z.string().trim().max(300).optional(),
-    }),
+    /** delivery: the seller ships and the buyer pays the flat shipping fee. pickup: free, collected at the seller's address. */
+    fulfilment: z.enum(['delivery', 'pickup']).default('delivery'),
+    delivery: z
+      .object({
+        address: text(5, 200, 'Address'),
+        city: text(2, 80, 'City'),
+        state: text(2, 60, 'State'),
+        landmark: z.string().trim().max(120).optional(),
+        note: z.string().trim().max(300).optional(),
+      })
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => v.fulfilment === 'pickup' || v.delivery !== undefined, { message: 'Enter a delivery address', path: ['delivery'] });
 
 export const verifyBody = z.object({ reference: z.string().trim().min(8).max(100) }).strict();
 

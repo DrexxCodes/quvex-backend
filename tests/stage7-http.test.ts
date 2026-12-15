@@ -95,6 +95,7 @@ describe('analytics overview', () => {
       totals: { grossKobo: 1, feesKobo: 0, refundsKobo: 0, netKobo: 1, orders: 1, itemsSold: 1, averageOrderKobo: 1 },
       previous: { grossKobo: 0, feesKobo: 0, refundsKobo: 0, netKobo: 0, orders: 0, itemsSold: 0, averageOrderKobo: 0 },
       series: [], orderStatus: [], categories: [], topProducts: [],
+      escrow: { heldKobo: 0, disputedKobo: 0, heldCount: 0, disputedCount: 0, nextReleaseAt: null },
     });
     const r = await call('GET', '/seller/analytics/overview?from=2026-12-01&to=2026-12-03&businessId=evil', 'tok-seller');
     expect(r.statusCode).toBe(200);

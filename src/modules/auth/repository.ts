@@ -16,7 +16,7 @@ interface ContextRow {
 }
 
 const BUSINESS_COLUMNS = `id, owner_id, store_name, username::text as username, kind, status, status_reason, suspended_until, block_publishing,
-  logo_url, banner_url, bio, contact_phone, contact_email::text as contact_email, whatsapp, created_at`;
+  logo_url, banner_url, bio, contact_phone, contact_email::text as contact_email, whatsapp, pickup_address, created_at`;
 
 interface BusinessRow {
   id: string;
@@ -34,6 +34,7 @@ interface BusinessRow {
   contact_phone: string;
   contact_email: string | null;
   whatsapp: string | null;
+  pickup_address: string | null;
   created_at: Date;
 }
 
@@ -53,6 +54,7 @@ const toBusiness = (r: BusinessRow): Business => ({
   contactPhone: r.contact_phone,
   contactEmail: r.contact_email,
   whatsapp: r.whatsapp,
+  pickupAddress: r.pickup_address,
   createdAt: r.created_at.toISOString(),
 });
 
@@ -113,14 +115,15 @@ export const authRepository = {
     return rows[0] ? toBusiness(rows[0]) : null;
   },
 
-  async updateBusinessMedia(userId: string, patch: { logoUrl?: string | null | undefined; bannerUrl?: string | null | undefined }): Promise<Business | null> {
+  async updateBusinessMedia(userId: string, patch: { logoUrl?: string | null | undefined; bannerUrl?: string | null | undefined; pickupAddress?: string | null | undefined }): Promise<Business | null> {
     const { rows } = await db().query<BusinessRow>(
       `update public.businesses
           set logo_url   = case when $2::boolean then $3 else logo_url end,
-              banner_url = case when $4::boolean then $5 else banner_url end
+              banner_url = case when $4::boolean then $5 else banner_url end,
+              pickup_address = case when $6::boolean then $7 else pickup_address end
         where owner_id = $1
         returning ${BUSINESS_COLUMNS}`,
-      [userId, patch.logoUrl !== undefined, patch.logoUrl ?? null, patch.bannerUrl !== undefined, patch.bannerUrl ?? null],
+      [userId, patch.logoUrl !== undefined, patch.logoUrl ?? null, patch.bannerUrl !== undefined, patch.bannerUrl ?? null, patch.pickupAddress !== undefined, patch.pickupAddress ?? null],
     );
     return rows[0] ? toBusiness(rows[0]) : null;
   },
