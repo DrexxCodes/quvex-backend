@@ -194,7 +194,8 @@ describe('saving without an encryption key', () => {
   it('answers 503 instead of storing in the clear', async () => {
     const saved = process.env.SECRET_ENCRYPTION_KEY;
     vi.resetModules();
-    delete process.env.SECRET_ENCRYPTION_KEY;
+    // Blank, not deleted: the config loads .env.local on import and fills any variable that is missing (a blank one is left alone and read as unset).
+    process.env.SECRET_ENCRYPTION_KEY = '';
     const { buildApp } = await import('../src/app.js');
     const app = await buildApp({ authResolver: { resolve: async (t) => contexts[t] ?? null } });
     const res = await app.inject({ method: 'PUT', url: '/admin/paystack/keys', headers: { authorization: 'Bearer tok-admin' }, payload: { publicKey: PK_TEST } });

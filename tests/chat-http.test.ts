@@ -38,9 +38,12 @@ describe('chat access', () => {
       expect((await call(method, url, undefined, method === 'GET' ? undefined : {})).statusCode, `${method} ${url}`).toBe(401);
     }
   });
-  it('is closed to admins', async () => {
-    expect((await call('GET', '/chat/conversations', 'tok-admin')).statusCode).toBe(403);
-    expect((await call('GET', '/chat/unread-count', 'tok-admin')).statusCode).toBe(403);
+  it('is open to admins, who are users with extra powers and may chat with sellers too', async () => {
+    svc.chat.list!.mockResolvedValue({ items: [], nextCursor: null, unread: 0, canAttach: false });
+    svc.chat.unread!.mockResolvedValue({ unread: 0 });
+    expect((await call('GET', '/chat/conversations', 'tok-admin')).statusCode).toBe(200);
+    expect(svc.chat.list).toHaveBeenCalledWith('a1', expect.anything());
+    expect((await call('GET', '/chat/unread-count', 'tok-admin')).statusCode).toBe(200);
   });
   it('lists with the caller id, never one from the request', async () => {
     svc.chat.list!.mockResolvedValue({ items: [], nextCursor: null, unread: 0, canAttach: false });

@@ -18,6 +18,8 @@ export interface AuthContext {
   business: { id: string; status: BusinessStatus } | null;
   /** Only set for admins. A missing value on an admin means no access. */
   admin?: AdminAccess | null;
+  /** The Supabase session (`session_id` claim) this request's token belongs to. Null for tokens that carry no session, e.g. issued before sessions were tracked. */
+  sessionId?: string | null;
 }
 
 export interface Profile {
